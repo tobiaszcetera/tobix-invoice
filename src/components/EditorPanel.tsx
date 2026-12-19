@@ -267,7 +267,7 @@ function PartySection({
             </label>
 
             {showBankDetails && (
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
                 <div className="sm:col-span-2">
                   <label className="b2b-label">{copy.fieldBankName}</label>
                   <input
@@ -278,7 +278,7 @@ function PartySection({
                     className="b2b-input"
                   />
                 </div>
-                <div className="sm:col-span-1">
+                <div>
                   <label className="b2b-label">{copy.fieldIban}</label>
                   <input
                     type="text"
@@ -288,7 +288,7 @@ function PartySection({
                     className="b2b-input font-mono text-xs"
                   />
                 </div>
-                <div className="sm:col-span-1">
+                <div>
                   <label className="b2b-label">{copy.fieldSwift}</label>
                   <input
                     type="text"
