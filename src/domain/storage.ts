@@ -57,11 +57,48 @@ export function getBrowserStorage(): StorageLike | null {
   }
 }
 
-export function getDefaultSettings(): SettingsState {
+export interface ResolveLocaleInput {
+  pathname: string;
+  savedLocale?: string | null;
+  languages?: readonly string[] | null;
+}
+
+export function resolveInitialLocale({
+  pathname,
+  savedLocale,
+  languages,
+}: ResolveLocaleInput): Locale {
+  if (pathname === '/pl' || pathname.startsWith('/pl/')) {
+    return 'pl';
+  }
+  if (savedLocale === 'pl' || savedLocale === 'en') {
+    return savedLocale;
+  }
+  const preferred = languages?.find((lang) => typeof lang === 'string' && lang.trim().length > 0);
+  return preferred?.trim().toLowerCase().startsWith('pl') ? 'pl' : 'en';
+}
+
+export function getBrowserLanguages(): readonly string[] {
+  if (typeof navigator === 'undefined') {
+    return [];
+  }
+  if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
+    return navigator.languages;
+  }
+  return typeof navigator.language === 'string' && navigator.language.trim()
+    ? [navigator.language]
+    : [];
+}
+
+export function getDefaultCurrencyForLocale(locale: Locale): Currency {
+  return locale === 'pl' ? 'PLN' : 'EUR';
+}
+
+export function getDefaultSettings(locale: Locale = 'pl'): SettingsState {
   return {
-    uiLocale: 'pl',
-    defaultDocLocale: 'pl',
-    defaultCurrency: 'PLN',
+    uiLocale: locale,
+    defaultDocLocale: locale,
+    defaultCurrency: getDefaultCurrencyForLocale(locale),
     lastSellerId: null,
   };
 }
@@ -212,15 +249,32 @@ export function validateData(raw: unknown): DataState | null {
   };
 }
 
-export function loadSettings(storage: StorageLike | null): { state: SettingsState; ok: boolean } {
-  const defaults = getDefaultSettings();
+export function loadSettings(
+  storage: StorageLike | null,
+  options?: { pathname?: string; languages?: readonly string[] | null },
+): { state: SettingsState; ok: boolean } {
+  const pathname = options?.pathname ?? '';
+  const languages = options?.languages;
+  const fallbackLocale =
+    options !== undefined ? resolveInitialLocale({ pathname, languages }) : 'pl';
+  const defaults = getDefaultSettings(fallbackLocale);
+
   if (!storage) return { state: defaults, ok: false };
   try {
     const raw = storage.getItem(SETTINGS_KEY);
     if (!raw) return { state: defaults, ok: true };
     const parsed: unknown = JSON.parse(raw);
     const validated = validateSettings(parsed);
-    return { state: validated ?? defaults, ok: true };
+    if (!validated) return { state: defaults, ok: true };
+    if (options !== undefined) {
+      const uiLocale = resolveInitialLocale({
+        pathname,
+        savedLocale: validated.uiLocale,
+        languages,
+      });
+      return { state: { ...validated, uiLocale }, ok: true };
+    }
+    return { state: validated, ok: true };
   } catch {
     return { state: defaults, ok: false };
   }

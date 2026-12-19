@@ -14,6 +14,7 @@ import {
 import {
   MAX_BACKUP_BYTES,
   deletePartyTemplate,
+  getBrowserLanguages,
   getBrowserStorage,
   loadData,
   loadSettings,
@@ -36,7 +37,14 @@ interface ToastState {
 export default function App() {
   const storage = useMemo(() => getBrowserStorage(), []);
 
-  const initialSettingsResult = useMemo(() => loadSettings(storage), [storage]);
+  const initialSettingsResult = useMemo(
+    () =>
+      loadSettings(storage, {
+        pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+        languages: getBrowserLanguages(),
+      }),
+    [storage],
+  );
   const [settings, setSettings] = useState<SettingsState>(initialSettingsResult.state);
 
   const initialDataResult = useMemo(
@@ -113,6 +121,13 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = settings.uiLocale;
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical) {
+      canonical.href =
+        settings.uiLocale === 'pl'
+          ? 'https://invoice.tobix.app/pl/'
+          : 'https://invoice.tobix.app/';
+    }
     saveSettings(storage, settings);
   }, [settings, storage]);
 
@@ -139,6 +154,15 @@ export default function App() {
 
   const handleUiLocaleChange = (uiLocale: Locale) => {
     setSettings((prev) => ({ ...prev, uiLocale }));
+    if (typeof window !== 'undefined') {
+      const { pathname, hash } = window.location;
+      if (pathname === '/' || pathname === '/pl' || pathname === '/pl/') {
+        const nextPath = uiLocale === 'pl' ? '/pl/' : '/';
+        if (pathname !== nextPath) {
+          window.history.replaceState(null, '', `${nextPath}${hash}`);
+        }
+      }
+    }
   };
 
   const handleLoadSample = () => {

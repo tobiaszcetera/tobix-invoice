@@ -9,6 +9,7 @@ import {
   loadData,
   loadSettings,
   parseAndValidateBackup,
+  resolveInitialLocale,
   saveData,
   saveSettings,
   serializeBackup,
@@ -166,5 +167,80 @@ describe('JSON backup export/import', () => {
       data,
     });
     assert.equal(parseAndValidateBackup(rawOversized), null);
+  });
+});
+
+describe('resolveInitialLocale', () => {
+  it('forces pl on /pl and /pl/ even when saved locale is en', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/pl', savedLocale: 'en', languages: ['en-US'] }),
+      'pl',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/pl/', savedLocale: 'en', languages: ['en-US'] }),
+      'pl',
+    );
+  });
+
+  it('respects explicit saved locale on / over navigator languages', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: 'en', languages: ['pl-PL', 'en-US'] }),
+      'en',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: 'pl', languages: ['en-US'] }),
+      'pl',
+    );
+  });
+
+  it('detects pl from languages when no locale is saved on /', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: ['pl-PL', 'en-US'] }),
+      'pl',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: undefined, languages: ['PL'] }),
+      'pl',
+    );
+  });
+
+  it('falls back to en on / without saved locale and non-pl or missing languages', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: ['en-US'] }),
+      'en',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: [] }),
+      'en',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: undefined }),
+      'en',
+    );
+  });
+
+  it('initializes default docLocale and currency consistently from detected locale when storage is empty', () => {
+    const empty = createMemoryStorage();
+    const enRes = loadSettings(empty, { pathname: '/', languages: ['en-US'] });
+    assert.equal(enRes.state.uiLocale, 'en');
+    assert.equal(enRes.state.defaultDocLocale, 'en');
+    assert.equal(enRes.state.defaultCurrency, 'EUR');
+
+    const plRes = loadSettings(empty, { pathname: '/pl/', languages: ['en-US'] });
+    assert.equal(plRes.state.uiLocale, 'pl');
+    assert.equal(plRes.state.defaultDocLocale, 'pl');
+    assert.equal(plRes.state.defaultCurrency, 'PLN');
+
+    // Does not overwrite existing user docLocale/currency when only URL forces /pl/
+    saveSettings(empty, {
+      uiLocale: 'en',
+      defaultDocLocale: 'en',
+      defaultCurrency: 'USD',
+      lastSellerId: null,
+    });
+    const savedOnPl = loadSettings(empty, { pathname: '/pl/', languages: ['en-US'] });
+    assert.equal(savedOnPl.state.uiLocale, 'pl');
+    assert.equal(savedOnPl.state.defaultDocLocale, 'en');
+    assert.equal(savedOnPl.state.defaultCurrency, 'USD');
   });
 });
