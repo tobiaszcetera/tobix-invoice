@@ -112,4 +112,45 @@ describe('buildDocumentPdfBytes', () => {
       assert.ok(Math.abs(height - A4_HEIGHT) < 0.5);
     }
   });
+
+  it('handles extreme field lengths, fractional large qty, and millions with global discount cleanly', async () => {
+    const doc = createSampleDocument('pl', 'EUR');
+    doc.number = 'WYC/2026/BARDZO-DLUGI-NUMER-DOKUMENTU-ABCDEF-001';
+    doc.paymentMethod =
+      'Przelew bankowy ekspresowy SEPA/SWIFT w terminie 14 dni kalendarzowych od daty akceptacji kosztorysu z numerem referencyjnym w tytule oraz potwierdzeniem e-mail.'
+        .padEnd(160, 'x')
+        .slice(0, 160);
+    assert.equal(doc.number.length, 48);
+    assert.equal(doc.paymentMethod.length, 160);
+    doc.docDiscountBps = 1250; // 12.5%
+    doc.items = [
+      {
+        id: 'stress-1',
+        description: 'Wdrożenie rozproszonego klastra testów E2E i optymalizacja wydajności — Zażółć gęślą jaźń €',
+        qtyMilli: 12_345_678, // 12345.678
+        unit: 'jednostkarozlicz', // 16 chars
+        unitPriceMinor: 125_000, // 1 250.00 -> ~15.4M net
+        discountBps: 750,
+        vatRate: '23',
+      },
+      {
+        id: 'stress-2',
+        description: 'Licencja utrzymaniowa środowiska testowego (wersja korporacyjna, 12 miesięcy)',
+        qtyMilli: 1000,
+        unit: 'pakiet-roczny-pl', // 16 chars
+        unitPriceMinor: 999_999_999, // 9 999 999.99
+        discountBps: 0,
+        vatRate: 'np',
+      },
+    ];
+    assert.equal(doc.items[0].unit.length, 16);
+    assert.equal(doc.items[1].unit.length, 16);
+
+    const totals = computeDocumentTotals(doc.items, doc.docDiscountBps);
+    const bytes = await buildDocumentPdfBytes(doc, totals, diskFontProvider);
+    const header = new TextDecoder('ascii').decode(bytes.slice(0, 5));
+    assert.equal(header, '%PDF-');
+    const loaded = await PDFDocument.load(bytes);
+    assert.ok(loaded.getPageCount() >= 1);
+  });
 });

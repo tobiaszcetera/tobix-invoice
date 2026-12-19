@@ -4,6 +4,7 @@ import {
   MAX_QTY_MILLI,
   isValidCurrency,
   isValidVatRate,
+  isWithinDocumentTotalsBounds,
 } from './money.ts';
 import { createEmptyParty, createSampleDocument } from './samples.ts';
 import type {
@@ -22,11 +23,18 @@ import type {
 export const SETTINGS_KEY = 'invoicepixel_settings_v1';
 export const DATA_KEY = 'invoicepixel_data_v1';
 
-const MAX_TEXT = 240;
-const MAX_DESC = 600;
-const MAX_NOTES = 2000;
-const MAX_TEMPLATES = 100;
-const MAX_ITEMS = 250;
+export const MAX_TEXT = 240;
+export const MAX_DOC_NUMBER = 48;
+export const MAX_UNIT = 16;
+export const MAX_PAYMENT_METHOD = 160;
+export const MAX_DESC = 600;
+export const MAX_NOTES = 2000;
+export const MAX_TAX_ID = 80;
+export const MAX_PHONE = 64;
+export const MAX_IBAN = 80;
+export const MAX_SWIFT = 32;
+export const MAX_TEMPLATES = 100;
+export const MAX_ITEMS = 250;
 export const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
 
 export interface StorageLike {
@@ -102,13 +110,13 @@ function sanitizeParty(raw: unknown): PartyInfo {
   if (!isPlainObject(raw)) return empty;
   return {
     name: sanitizeString(raw.name, MAX_TEXT),
-    taxId: sanitizeString(raw.taxId, 80),
+    taxId: sanitizeString(raw.taxId, MAX_TAX_ID),
     address: sanitizeString(raw.address, MAX_DESC),
     email: sanitizeString(raw.email, MAX_TEXT),
-    phone: sanitizeString(raw.phone, 64),
+    phone: sanitizeString(raw.phone, MAX_PHONE),
     bankName: sanitizeString(raw.bankName, MAX_TEXT),
-    iban: sanitizeString(raw.iban, 80),
-    swift: sanitizeString(raw.swift, 32),
+    iban: sanitizeString(raw.iban, MAX_IBAN),
+    swift: sanitizeString(raw.swift, MAX_SWIFT),
   };
 }
 
@@ -127,7 +135,7 @@ function sanitizeLineItem(raw: unknown, idx: number): LineItem | null {
   const id = sanitizeString(raw.id, 80).trim() || `item-${idx + 1}`;
   const description = sanitizeString(raw.description, MAX_DESC);
   const qtyMilli = sanitizeIntInRange(raw.qtyMilli, 1, MAX_QTY_MILLI, 1000);
-  const unit = sanitizeString(raw.unit, 32, 'szt.');
+  const unit = sanitizeString(raw.unit, MAX_UNIT, 'szt.');
   const unitPriceMinor = sanitizeIntInRange(raw.unitPriceMinor, 0, MAX_MONEY_MINOR, 0);
   const discountBps = sanitizeIntInRange(raw.discountBps, 0, MAX_DISCOUNT_BPS, 0);
   const vatRate = isValidVatRate(raw.vatRate) ? raw.vatRate : '23';
@@ -158,9 +166,14 @@ export function validateDocument(raw: unknown): InvoiceDocument | null {
     if (parsed) items.push(parsed);
   }
 
+  const docDiscountBps = sanitizeIntInRange(raw.docDiscountBps, 0, MAX_DISCOUNT_BPS, 0);
+  if (!isWithinDocumentTotalsBounds(items, docDiscountBps)) {
+    return null;
+  }
+
   return {
     type: sanitizeDocumentType(raw.type, fallbackDoc.type),
-    number: sanitizeString(raw.number, 80, fallbackDoc.number),
+    number: sanitizeString(raw.number, MAX_DOC_NUMBER, fallbackDoc.number),
     issueDate: sanitizeIsoDate(raw.issueDate, fallbackDoc.issueDate),
     dueDate: sanitizeIsoDate(raw.dueDate, fallbackDoc.dueDate),
     currency,
@@ -168,8 +181,8 @@ export function validateDocument(raw: unknown): InvoiceDocument | null {
     seller: sanitizeParty(raw.seller),
     buyer: sanitizeParty(raw.buyer),
     items,
-    docDiscountBps: sanitizeIntInRange(raw.docDiscountBps, 0, MAX_DISCOUNT_BPS, 0),
-    paymentMethod: sanitizeString(raw.paymentMethod, MAX_TEXT, fallbackDoc.paymentMethod),
+    docDiscountBps,
+    paymentMethod: sanitizeString(raw.paymentMethod, MAX_PAYMENT_METHOD, fallbackDoc.paymentMethod),
     notes: sanitizeString(raw.notes, MAX_NOTES),
     showBankDetails: typeof raw.showBankDetails === 'boolean' ? raw.showBankDetails : true,
   };

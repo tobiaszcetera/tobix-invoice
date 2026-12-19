@@ -11,6 +11,10 @@ import type {
 export const MAX_MONEY_MINOR = 999_999_999; // 9 999 999.99
 export const MAX_QTY_MILLI = 999_999_000; // 999 999.000
 export const MAX_DISCOUNT_BPS = 10_000; // 100.00%
+export const MAX_SAFE_TOTAL_MINOR = 999_999_999_999; // 9 999 999 999.99
+
+const MAX_SAFE_TOTAL_BIG = BigInt(MAX_SAFE_TOTAL_MINOR);
+const MAX_JS_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
 
 export const VAT_RATES: readonly VatRate[] = ['23', '8', '5', '0', 'zw', 'np'] as const;
 
@@ -201,6 +205,110 @@ export function computeDocumentTotals(items: readonly LineItem[], docDiscountBps
     totalVatMinor,
     totalGrossMinor,
   };
+}
+
+function roundHalfAwayFromZeroBigInt(numerator: bigint, denominator: bigint): bigint {
+  const negative = numerator < 0n;
+  const absNum = negative ? -numerator : numerator;
+  const quotient = absNum / denominator;
+  const remainder = absNum % denominator;
+  const roundedAbs = remainder * 2n >= denominator ? quotient + 1n : quotient;
+  return negative ? -roundedAbs : roundedAbs;
+}
+
+/**
+ * Pure BigInt non-throwing guard checking whether all intermediate line totals,
+ * VAT group totals, and document totals remain within MAX_SAFE_TOTAL_MINOR.
+ */
+export function isWithinDocumentTotalsBounds(items: readonly LineItem[], docDiscountBps: number): boolean {
+  if (!Number.isSafeInteger(docDiscountBps) || docDiscountBps < 0 || docDiscountBps > MAX_DISCOUNT_BPS) {
+    return false;
+  }
+
+  const groupNetBeforeMap = new Map<VatRate, bigint>();
+  let totalLineDiscountBig = 0n;
+
+  for (const item of items) {
+    if (
+      !Number.isSafeInteger(item.qtyMilli) ||
+      item.qtyMilli <= 0 ||
+      item.qtyMilli > MAX_QTY_MILLI ||
+      !Number.isSafeInteger(item.unitPriceMinor) ||
+      item.unitPriceMinor < 0 ||
+      item.unitPriceMinor > MAX_MONEY_MINOR ||
+      !Number.isSafeInteger(item.discountBps) ||
+      item.discountBps < 0 ||
+      item.discountBps > MAX_DISCOUNT_BPS ||
+      !isValidVatRate(item.vatRate)
+    ) {
+      return false;
+    }
+
+    const grossBaseBig = roundHalfAwayFromZeroBigInt(BigInt(item.qtyMilli) * BigInt(item.unitPriceMinor), 1000n);
+    const lineDiscountBig = roundHalfAwayFromZeroBigInt(grossBaseBig * BigInt(item.discountBps), 10000n);
+    const lineNetBig = grossBaseBig - lineDiscountBig;
+
+    if (
+      grossBaseBig < 0n ||
+      grossBaseBig > MAX_SAFE_TOTAL_BIG ||
+      lineNetBig < 0n ||
+      lineNetBig > MAX_SAFE_TOTAL_BIG
+    ) {
+      return false;
+    }
+
+    totalLineDiscountBig += lineDiscountBig;
+    if (totalLineDiscountBig > MAX_SAFE_TOTAL_BIG || totalLineDiscountBig > MAX_JS_SAFE_BIG) {
+      return false;
+    }
+
+    const prev = groupNetBeforeMap.get(item.vatRate) ?? 0n;
+    const nextGroup = prev + lineNetBig;
+    if (nextGroup > MAX_SAFE_TOTAL_BIG) {
+      return false;
+    }
+    groupNetBeforeMap.set(item.vatRate, nextGroup);
+  }
+
+  let subtotalBeforeBig = 0n;
+  let totalDocDiscountBig = 0n;
+  let totalNetBig = 0n;
+  let totalVatBig = 0n;
+  let totalGrossBig = 0n;
+
+  for (const rate of VAT_RATES) {
+    const groupBeforeBig = groupNetBeforeMap.get(rate);
+    if (groupBeforeBig === undefined) continue;
+
+    const groupDocDiscountBig = roundHalfAwayFromZeroBigInt(groupBeforeBig * BigInt(docDiscountBps), 10000n);
+    const groupNetBig = groupBeforeBig - groupDocDiscountBig;
+    const numericRate = getVatNumericRate(rate);
+    const groupVatBig =
+      numericRate > 0 ? roundHalfAwayFromZeroBigInt(groupNetBig * BigInt(numericRate), 100n) : 0n;
+    const groupGrossBig = groupNetBig + groupVatBig;
+
+    if (groupNetBig < 0n || groupVatBig < 0n || groupGrossBig > MAX_SAFE_TOTAL_BIG) {
+      return false;
+    }
+
+    subtotalBeforeBig += groupBeforeBig;
+    totalDocDiscountBig += groupDocDiscountBig;
+    totalNetBig += groupNetBig;
+    totalVatBig += groupVatBig;
+    totalGrossBig += groupGrossBig;
+
+    if (
+      subtotalBeforeBig > MAX_SAFE_TOTAL_BIG ||
+      totalDocDiscountBig > MAX_SAFE_TOTAL_BIG ||
+      totalNetBig > MAX_SAFE_TOTAL_BIG ||
+      totalVatBig > MAX_SAFE_TOTAL_BIG ||
+      totalGrossBig > MAX_SAFE_TOTAL_BIG
+    ) {
+      return false;
+    }
+  }
+
+  return totalGrossBig <= MAX_JS_SAFE_BIG && totalNetBig + totalVatBig === totalGrossBig;
 }
 
 function safeBigIntToNumber(value: bigint, label: string): number {

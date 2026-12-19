@@ -143,4 +143,28 @@ describe('JSON backup export/import', () => {
     assert.equal(parseAndValidateBackup(JSON.stringify({ schema: 'invoicepixel-backup', version: 2 })), null);
     assert.equal(parseAndValidateBackup('x'.repeat(2 * 1024 * 1024 + 10)), null);
   });
+
+  it('rejects JSON backup whose totals exceed MAX_SAFE_TOTAL_MINOR', () => {
+    const settings = getDefaultSettings();
+    const data = getDefaultData('pl', 'PLN');
+    data.draft.items = Array.from({ length: 20 }, (_, i) => ({
+      id: `boom-${i}`,
+      description: 'Extreme line',
+      qtyMilli: 999_999_000,
+      unit: 'szt.',
+      unitPriceMinor: 999_999_999,
+      discountBps: 0,
+      vatRate: '23',
+    }));
+
+    // Build payload directly to bypass serializeBackup's validator.
+    const rawOversized = JSON.stringify({
+      schema: 'invoicepixel-backup',
+      version: 1,
+      exportedAt: '2026-12-19T00:00:00.000Z',
+      settings,
+      data,
+    });
+    assert.equal(parseAndValidateBackup(rawOversized), null);
+  });
 });

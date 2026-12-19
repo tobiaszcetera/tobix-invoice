@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   MAX_MONEY_MINOR,
+  MAX_QTY_MILLI,
+  MAX_SAFE_TOTAL_MINOR,
   computeDocumentTotals,
   computeLine,
   formatBps,
   formatCurrency,
   formatMinorAmount,
   formatQtyMilli,
+  isWithinDocumentTotalsBounds,
   parseMoneyToMinor,
   parsePercentToBps,
   parseQtyToMilli,
@@ -172,5 +175,49 @@ describe('input parsing and validation', () => {
     assert.equal(parsePercentToBps('100'), 10000);
     assert.equal(parsePercentToBps('100.01'), null);
     assert.equal(parsePercentToBps('-1'), null);
+  });
+});
+
+describe('MAX_SAFE_TOTAL_MINOR and isWithinDocumentTotalsBounds', () => {
+  it('returns false without throwing for 20 extreme items exceeding safe document total', () => {
+    const extremeItems: LineItem[] = Array.from({ length: 20 }, (_, i) =>
+      makeItem({
+        id: `ext-${i}`,
+        qtyMilli: MAX_QTY_MILLI,
+        unitPriceMinor: MAX_MONEY_MINOR,
+        discountBps: 0,
+        vatRate: '23',
+      }),
+    );
+    assert.equal(isWithinDocumentTotalsBounds(extremeItems, 0), false);
+    assert.equal(isWithinDocumentTotalsBounds(extremeItems, 5000), false);
+
+    // Single item whose net+VAT equals exactly MAX_SAFE_TOTAL_MINOR boundary check:
+    // 1000 * 100_000_000 (1,000,000.00 * 1000) -> 100_000_000_000 net + 23% = 123_000_000_000 <= MAX_SAFE_TOTAL_MINOR
+    const safeItems: LineItem[] = Array.from({ length: 5 }, (_, i) =>
+      makeItem({
+        id: `safe-${i}`,
+        qtyMilli: 100_000, // 100
+        unitPriceMinor: 100_000_000, // 1,000,000.00 -> 100,000,000.00 each
+        vatRate: '23',
+      }),
+    );
+    assert.equal(isWithinDocumentTotalsBounds(safeItems, 0), true);
+    const totals = computeDocumentTotals(safeItems, 0);
+    assert.ok(totals.totalGrossMinor <= MAX_SAFE_TOTAL_MINOR);
+    assert.equal(totals.totalNetMinor + totals.totalVatMinor, totals.totalGrossMinor);
+
+    // Adding enough items to cross MAX_SAFE_TOTAL_MINOR (gross > 999_999_999_999) returns false.
+    const overflowingItems: LineItem[] = Array.from({ length: 9 }, (_, i) =>
+      makeItem({
+        id: `ovf-${i}`,
+        qtyMilli: 1_000_000, // 1000
+        unitPriceMinor: 100_000_000, // 1,000,000.00 -> 100,000,000,000 minor net each (9 * 100B * 1.23 > 999B)
+        vatRate: '23',
+      }),
+    );
+    assert.equal(isWithinDocumentTotalsBounds(overflowingItems, 0), false);
+    // With 50% global discount (9 * 50B * 1.23 = 553.5B <= 999.99B) it fits again.
+    assert.equal(isWithinDocumentTotalsBounds(overflowingItems, 5000), true);
   });
 });

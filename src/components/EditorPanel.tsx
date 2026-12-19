@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CURRENCIES,
   VAT_RATES,
@@ -6,11 +6,25 @@ import {
   formatCurrency,
   formatMinorToInput,
   formatQtyToInput,
-  parsePercentToBps,
+  isWithinDocumentTotalsBounds,
   parseMoneyToMinor,
+  parsePercentToBps,
   parseQtyToMilli,
 } from '../domain/money.ts';
 import { buildDefaultDocumentNumber, getDocumentPrefix } from '../domain/samples.ts';
+import {
+  MAX_DESC,
+  MAX_DOC_NUMBER,
+  MAX_IBAN,
+  MAX_ITEMS,
+  MAX_NOTES,
+  MAX_PAYMENT_METHOD,
+  MAX_PHONE,
+  MAX_SWIFT,
+  MAX_TAX_ID,
+  MAX_TEXT,
+  MAX_UNIT,
+} from '../domain/storage.ts';
 import type {
   Currency,
   DocumentTotals,
@@ -33,13 +47,21 @@ import {
   TrashIcon,
 } from './Icons.tsx';
 
+function isIntermediateNumericDraft(raw: string): boolean {
+  const trimmed = raw.trim().replace(/[\s\u00A0\u202F]/g, '');
+  if (trimmed === '') return true;
+  return /^\d+[,.]$/.test(trimmed);
+}
+
 interface NumericDraftInputProps {
   id?: string;
   value: string;
   placeholder?: string;
   ariaLabel?: string;
   invalid: boolean;
+  maxLength?: number;
   onChange: (raw: string) => void;
+  onFocus: () => void;
   onBlur: () => void;
 }
 
@@ -49,7 +71,9 @@ function NumericDraftInput({
   placeholder,
   ariaLabel,
   invalid,
+  maxLength = 20,
   onChange,
+  onFocus,
   onBlur,
 }: NumericDraftInputProps) {
   return (
@@ -58,10 +82,12 @@ function NumericDraftInput({
       type="text"
       inputMode="decimal"
       value={value}
+      maxLength={maxLength}
       placeholder={placeholder}
       aria-label={ariaLabel}
       aria-invalid={invalid}
       onChange={(e) => onChange(e.target.value)}
+      onFocus={onFocus}
       onBlur={onBlur}
       className={`b2b-input tabular-nums-mono text-right ${invalid ? 'b2b-input-invalid' : ''}`}
     />
@@ -134,6 +160,7 @@ function PartySection({
             <input
               type="text"
               value={tplLabel}
+              maxLength={MAX_TEXT}
               onChange={(e) => setTplLabel(e.target.value)}
               placeholder={copy.templateNamePlaceholder}
               className="b2b-input text-xs"
@@ -180,6 +207,7 @@ function PartySection({
             <input
               type="text"
               value={party.name}
+              maxLength={MAX_TEXT}
               onChange={(e) => updateField('name', e.target.value)}
               className="b2b-input"
             />
@@ -189,6 +217,7 @@ function PartySection({
             <input
               type="text"
               value={party.taxId}
+              maxLength={MAX_TAX_ID}
               onChange={(e) => updateField('taxId', e.target.value)}
               className="b2b-input font-mono text-xs"
             />
@@ -198,6 +227,7 @@ function PartySection({
             <input
               type="text"
               value={party.phone}
+              maxLength={MAX_PHONE}
               onChange={(e) => updateField('phone', e.target.value)}
               className="b2b-input font-mono text-xs"
             />
@@ -207,6 +237,7 @@ function PartySection({
             <textarea
               rows={2}
               value={party.address}
+              maxLength={MAX_DESC}
               onChange={(e) => updateField('address', e.target.value)}
               className="b2b-input resize-y"
             />
@@ -216,6 +247,7 @@ function PartySection({
             <input
               type="email"
               value={party.email}
+              maxLength={MAX_TEXT}
               onChange={(e) => updateField('email', e.target.value)}
               className="b2b-input"
             />
@@ -241,6 +273,7 @@ function PartySection({
                   <input
                     type="text"
                     value={party.bankName}
+                    maxLength={MAX_TEXT}
                     onChange={(e) => updateField('bankName', e.target.value)}
                     className="b2b-input"
                   />
@@ -250,6 +283,7 @@ function PartySection({
                   <input
                     type="text"
                     value={party.iban}
+                    maxLength={MAX_IBAN}
                     onChange={(e) => updateField('iban', e.target.value)}
                     className="b2b-input font-mono text-xs"
                   />
@@ -259,6 +293,7 @@ function PartySection({
                   <input
                     type="text"
                     value={party.swift}
+                    maxLength={MAX_SWIFT}
                     onChange={(e) => updateField('swift', e.target.value)}
                     className="b2b-input font-mono text-xs uppercase"
                   />
@@ -272,10 +307,15 @@ function PartySection({
   );
 }
 
+type ValidationErrorKind = null | 'format' | 'totalsLimit';
+
 interface LineItemRowEditorProps {
   index: number;
   totalCount: number;
+  canDuplicate: boolean;
   item: LineItem;
+  allItems: readonly LineItem[];
+  docDiscountBps: number;
   currency: Currency;
   uiLocale: Locale;
   docLocale: Locale;
@@ -291,7 +331,10 @@ interface LineItemRowEditorProps {
 function LineItemRowEditor({
   index,
   totalCount,
+  canDuplicate,
   item,
+  allItems,
+  docDiscountBps,
   currency,
   uiLocale,
   docLocale,
@@ -306,25 +349,58 @@ function LineItemRowEditor({
   const [qtyRaw, setQtyRaw] = useState(() => formatQtyToInput(item.qtyMilli, uiLocale));
   const [priceRaw, setPriceRaw] = useState(() => formatMinorToInput(item.unitPriceMinor, uiLocale));
   const [discRaw, setDiscRaw] = useState(() => formatBpsToInput(item.discountBps, uiLocale));
-  const [qtyInvalid, setQtyInvalid] = useState(false);
-  const [priceInvalid, setPriceInvalid] = useState(false);
-  const [discInvalid, setDiscInvalid] = useState(false);
+  const [qtyError, setQtyError] = useState<ValidationErrorKind>(null);
+  const [priceError, setPriceError] = useState<ValidationErrorKind>(null);
+  const [discError, setDiscError] = useState<ValidationErrorKind>(null);
 
-  // Sync draft buffers when item values change externally (load sample, locale switch, import).
+  const qtyFocusedRef = useRef(false);
+  const priceFocusedRef = useRef(false);
+  const discFocusedRef = useRef(false);
+  const prevItemIdRef = useRef(item.id);
+  const prevLocaleRef = useRef(uiLocale);
+
+  // Sync draft buffers ONLY when field is unfocused, or when item identity / UI locale changes.
   useEffect(() => {
-    setQtyRaw(formatQtyToInput(item.qtyMilli, uiLocale));
-    setQtyInvalid(false);
+    const identityChanged = prevItemIdRef.current !== item.id || prevLocaleRef.current !== uiLocale;
+    if (!qtyFocusedRef.current || identityChanged) {
+      setQtyRaw(formatQtyToInput(item.qtyMilli, uiLocale));
+      setQtyError(null);
+    }
   }, [item.id, item.qtyMilli, uiLocale]);
 
   useEffect(() => {
-    setPriceRaw(formatMinorToInput(item.unitPriceMinor, uiLocale));
-    setPriceInvalid(false);
+    const identityChanged = prevItemIdRef.current !== item.id || prevLocaleRef.current !== uiLocale;
+    if (!priceFocusedRef.current || identityChanged) {
+      setPriceRaw(formatMinorToInput(item.unitPriceMinor, uiLocale));
+      setPriceError(null);
+    }
   }, [item.id, item.unitPriceMinor, uiLocale]);
 
   useEffect(() => {
-    setDiscRaw(formatBpsToInput(item.discountBps, uiLocale));
-    setDiscInvalid(false);
+    const identityChanged = prevItemIdRef.current !== item.id || prevLocaleRef.current !== uiLocale;
+    if (!discFocusedRef.current || identityChanged) {
+      setDiscRaw(formatBpsToInput(item.discountBps, uiLocale));
+      setDiscError(null);
+    }
   }, [item.id, item.discountBps, uiLocale]);
+
+  useEffect(() => {
+    prevItemIdRef.current = item.id;
+    prevLocaleRef.current = uiLocale;
+  }, [item.id, uiLocale]);
+
+  const tryCommit = (candidate: LineItem): boolean => {
+    const nextItems = [...allItems];
+    nextItems[index] = candidate;
+    if (!isWithinDocumentTotalsBounds(nextItems, docDiscountBps)) {
+      return false;
+    }
+    onChange(candidate);
+    return true;
+  };
+
+  const hasTotalsError = qtyError === 'totalsLimit' || priceError === 'totalsLimit' || discError === 'totalsLimit';
+  const hasFormatError = qtyError === 'format' || priceError === 'format' || discError === 'format';
 
   return (
     <div className="rounded-lg border border-[#2A3548] bg-[#0D1117]/75 p-3">
@@ -353,8 +429,9 @@ function LineItemRowEditor({
           </button>
           <button
             type="button"
+            disabled={!canDuplicate}
             onClick={onDuplicate}
-            title={copy.duplicateItem}
+            title={canDuplicate ? copy.duplicateItem : copy.maxItemsReached(MAX_ITEMS)}
             aria-label={copy.duplicateItem}
             className="b2b-btn p-1.5"
           >
@@ -376,6 +453,7 @@ function LineItemRowEditor({
         <textarea
           rows={2}
           value={item.description}
+          maxLength={MAX_DESC}
           placeholder={copy.itemDescriptionPlaceholder}
           onChange={(e) => onChange({ ...item, description: e.target.value })}
           className="b2b-input resize-y text-sm"
@@ -387,21 +465,32 @@ function LineItemRowEditor({
           <label className="b2b-label">{copy.itemQty}</label>
           <NumericDraftInput
             value={qtyRaw}
-            invalid={qtyInvalid}
+            invalid={qtyError !== null}
             ariaLabel={copy.itemQty}
+            onFocus={() => {
+              qtyFocusedRef.current = true;
+            }}
             onChange={(raw) => {
               setQtyRaw(raw);
+              if (isIntermediateNumericDraft(raw)) {
+                setQtyError(null);
+                return;
+              }
               const parsed = parseQtyToMilli(raw);
               if (parsed === null) {
-                setQtyInvalid(true);
-              } else {
-                setQtyInvalid(false);
-                onChange({ ...item, qtyMilli: parsed });
+                setQtyError('format');
+                return;
               }
+              if (!tryCommit({ ...item, qtyMilli: parsed })) {
+                setQtyError('totalsLimit');
+                return;
+              }
+              setQtyError(null);
             }}
             onBlur={() => {
+              qtyFocusedRef.current = false;
               setQtyRaw(formatQtyToInput(item.qtyMilli, uiLocale));
-              setQtyInvalid(false);
+              setQtyError(null);
             }}
           />
         </div>
@@ -410,6 +499,7 @@ function LineItemRowEditor({
           <input
             type="text"
             value={item.unit}
+            maxLength={MAX_UNIT}
             onChange={(e) => onChange({ ...item, unit: e.target.value })}
             className="b2b-input text-center"
           />
@@ -418,21 +508,32 @@ function LineItemRowEditor({
           <label className="b2b-label">{copy.itemUnitPrice}</label>
           <NumericDraftInput
             value={priceRaw}
-            invalid={priceInvalid}
+            invalid={priceError !== null}
             ariaLabel={copy.itemUnitPrice}
+            onFocus={() => {
+              priceFocusedRef.current = true;
+            }}
             onChange={(raw) => {
               setPriceRaw(raw);
+              if (isIntermediateNumericDraft(raw)) {
+                setPriceError(null);
+                return;
+              }
               const parsed = parseMoneyToMinor(raw);
               if (parsed === null) {
-                setPriceInvalid(true);
-              } else {
-                setPriceInvalid(false);
-                onChange({ ...item, unitPriceMinor: parsed });
+                setPriceError('format');
+                return;
               }
+              if (!tryCommit({ ...item, unitPriceMinor: parsed })) {
+                setPriceError('totalsLimit');
+                return;
+              }
+              setPriceError(null);
             }}
             onBlur={() => {
+              priceFocusedRef.current = false;
               setPriceRaw(formatMinorToInput(item.unitPriceMinor, uiLocale));
-              setPriceInvalid(false);
+              setPriceError(null);
             }}
           />
         </div>
@@ -440,21 +541,32 @@ function LineItemRowEditor({
           <label className="b2b-label">{copy.itemDiscount}</label>
           <NumericDraftInput
             value={discRaw}
-            invalid={discInvalid}
+            invalid={discError !== null}
             ariaLabel={copy.itemDiscount}
+            onFocus={() => {
+              discFocusedRef.current = true;
+            }}
             onChange={(raw) => {
               setDiscRaw(raw);
+              if (isIntermediateNumericDraft(raw)) {
+                setDiscError(null);
+                return;
+              }
               const parsed = parsePercentToBps(raw);
               if (parsed === null) {
-                setDiscInvalid(true);
-              } else {
-                setDiscInvalid(false);
-                onChange({ ...item, discountBps: parsed });
+                setDiscError('format');
+                return;
               }
+              if (!tryCommit({ ...item, discountBps: parsed })) {
+                setDiscError('totalsLimit');
+                return;
+              }
+              setDiscError(null);
             }}
             onBlur={() => {
+              discFocusedRef.current = false;
               setDiscRaw(formatBpsToInput(item.discountBps, uiLocale));
-              setDiscInvalid(false);
+              setDiscError(null);
             }}
           />
         </div>
@@ -462,7 +574,14 @@ function LineItemRowEditor({
           <label className="b2b-label">{copy.itemVat}</label>
           <select
             value={item.vatRate}
-            onChange={(e) => onChange({ ...item, vatRate: e.target.value as VatRate })}
+            onChange={(e) => {
+              const nextRate = e.target.value as VatRate;
+              if (tryCommit({ ...item, vatRate: nextRate })) {
+                setPriceError(null);
+              } else {
+                setPriceError('totalsLimit');
+              }
+            }}
             className="b2b-input font-mono text-xs"
           >
             {VAT_RATES.map((rate) => (
@@ -474,8 +593,11 @@ function LineItemRowEditor({
         </div>
       </div>
 
-      {(qtyInvalid || priceInvalid || discInvalid) && (
+      {hasFormatError && (
         <p className="mt-1.5 text-[11px] text-[#FCA5A5]">{copy.invalidNumberHint}</p>
+      )}
+      {hasTotalsError && (
+        <p className="mt-1.5 text-[11px] text-[#FCA5A5]">{copy.totalsLimitHint}</p>
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-t border-[#1E2636] pt-2 text-xs">
@@ -506,6 +628,7 @@ interface EditorPanelProps {
   selectedSellerId: string;
   selectedClientId: string;
   onDocChange: (updater: (prev: InvoiceDocument) => InvoiceDocument) => void;
+  onLimitReached: (message: string) => void;
   onSelectSellerTemplate: (id: string) => void;
   onSaveSellerTemplate: (label: string, overwriteId: string | null) => void;
   onDeleteSellerTemplate: (id: string) => void;
@@ -524,6 +647,7 @@ export function EditorPanel({
   selectedSellerId,
   selectedClientId,
   onDocChange,
+  onLimitReached,
   onSelectSellerTemplate,
   onSaveSellerTemplate,
   onDeleteSellerTemplate,
@@ -532,11 +656,17 @@ export function EditorPanel({
   onDeleteClientTemplate,
 }: EditorPanelProps) {
   const [globalDiscRaw, setGlobalDiscRaw] = useState(() => formatBpsToInput(doc.docDiscountBps, uiLocale));
-  const [globalDiscInvalid, setGlobalDiscInvalid] = useState(false);
+  const [globalDiscError, setGlobalDiscError] = useState<ValidationErrorKind>(null);
+  const globalDiscFocusedRef = useRef(false);
+  const prevGlobalLocaleRef = useRef(uiLocale);
 
   useEffect(() => {
-    setGlobalDiscRaw(formatBpsToInput(doc.docDiscountBps, uiLocale));
-    setGlobalDiscInvalid(false);
+    const localeChanged = prevGlobalLocaleRef.current !== uiLocale;
+    prevGlobalLocaleRef.current = uiLocale;
+    if (!globalDiscFocusedRef.current || localeChanged) {
+      setGlobalDiscRaw(formatBpsToInput(doc.docDiscountBps, uiLocale));
+      setGlobalDiscError(null);
+    }
   }, [doc.docDiscountBps, uiLocale]);
 
   const handleTypeChange = (nextType: DocumentType) => {
@@ -565,8 +695,15 @@ export function EditorPanel({
     });
   };
 
+  const canAddMore = doc.items.length < MAX_ITEMS;
+
   const handleAddItem = () => {
+    if (!canAddMore) {
+      onLimitReached(copy.maxItemsReached(MAX_ITEMS));
+      return;
+    }
     onDocChange((prev) => {
+      if (prev.items.length >= MAX_ITEMS) return prev;
       const id = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const newItem: LineItem = {
         id,
@@ -650,6 +787,7 @@ export function EditorPanel({
                   id="doc-number"
                   type="text"
                   value={doc.number}
+                  maxLength={MAX_DOC_NUMBER}
                   onChange={(e) => onDocChange((prev) => ({ ...prev, number: e.target.value }))}
                   className="b2b-input font-mono text-xs"
                 />
@@ -697,20 +835,32 @@ export function EditorPanel({
                 <NumericDraftInput
                   id="doc-discount"
                   value={globalDiscRaw}
-                  invalid={globalDiscInvalid}
+                  invalid={globalDiscError !== null}
+                  onFocus={() => {
+                    globalDiscFocusedRef.current = true;
+                  }}
                   onChange={(raw) => {
                     setGlobalDiscRaw(raw);
+                    if (isIntermediateNumericDraft(raw)) {
+                      setGlobalDiscError(null);
+                      return;
+                    }
                     const parsed = parsePercentToBps(raw);
                     if (parsed === null) {
-                      setGlobalDiscInvalid(true);
-                    } else {
-                      setGlobalDiscInvalid(false);
-                      onDocChange((prev) => ({ ...prev, docDiscountBps: parsed }));
+                      setGlobalDiscError('format');
+                      return;
                     }
+                    if (!isWithinDocumentTotalsBounds(doc.items, parsed)) {
+                      setGlobalDiscError('totalsLimit');
+                      return;
+                    }
+                    setGlobalDiscError(null);
+                    onDocChange((prev) => ({ ...prev, docDiscountBps: parsed }));
                   }}
                   onBlur={() => {
+                    globalDiscFocusedRef.current = false;
                     setGlobalDiscRaw(formatBpsToInput(doc.docDiscountBps, uiLocale));
-                    setGlobalDiscInvalid(false);
+                    setGlobalDiscError(null);
                   }}
                 />
               </div>
@@ -743,8 +893,11 @@ export function EditorPanel({
               />
             </div>
           </div>
-          {globalDiscInvalid && (
+          {globalDiscError === 'format' && (
             <p className="text-[11px] text-[#FCA5A5]">{copy.invalidNumberHint}</p>
+          )}
+          {globalDiscError === 'totalsLimit' && (
+            <p className="text-[11px] text-[#FCA5A5]">{copy.totalsLimitHint}</p>
           )}
         </div>
       </section>
@@ -786,13 +939,24 @@ export function EditorPanel({
           <h2 className="text-sm font-semibold text-[#E6EDF3]">
             {copy.sectionItems} ({doc.items.length})
           </h2>
-          <button type="button" onClick={handleAddItem} className="b2b-btn px-2.5 py-1.5 text-xs">
+          <button
+            type="button"
+            disabled={!canAddMore}
+            title={canAddMore ? undefined : copy.maxItemsReached(MAX_ITEMS)}
+            onClick={handleAddItem}
+            className="b2b-btn px-2.5 py-1.5 text-xs"
+          >
             <PlusIcon className="h-3.5 w-3.5 text-[#FBBF24]" />
             <span>{copy.addItem.replace(/^\+\s*/, '')}</span>
           </button>
         </div>
 
         <div className="space-y-3 p-4">
+          {!canAddMore && (
+            <p className="rounded-lg border border-[#FBBF24]/40 bg-[#1F1B12] px-3 py-2 text-xs text-[#FEF3C7]">
+              {copy.maxItemsReached(MAX_ITEMS)}
+            </p>
+          )}
           {doc.items.length === 0 ? (
             <p className="rounded-lg border border-dashed border-[#2A3548] px-3 py-6 text-center text-xs text-[#9BA8BC]">
               {copy.noItemsWarning}
@@ -805,7 +969,10 @@ export function EditorPanel({
                   key={item.id}
                   index={idx}
                   totalCount={doc.items.length}
+                  canDuplicate={canAddMore}
                   item={item}
+                  allItems={doc.items}
+                  docDiscountBps={doc.docDiscountBps}
                   currency={doc.currency}
                   uiLocale={uiLocale}
                   docLocale={doc.docLocale}
@@ -819,17 +986,29 @@ export function EditorPanel({
                       return { ...prev, items };
                     })
                   }
-                  onDuplicate={() =>
+                  onDuplicate={() => {
+                    if (doc.items.length >= MAX_ITEMS) {
+                      onLimitReached(copy.maxItemsReached(MAX_ITEMS));
+                      return;
+                    }
+                    if (!isWithinDocumentTotalsBounds([...doc.items, item], doc.docDiscountBps)) {
+                      onLimitReached(copy.totalsLimitHint);
+                      return;
+                    }
                     onDocChange((prev) => {
+                      if (prev.items.length >= MAX_ITEMS) return prev;
                       const clone: LineItem = {
                         ...item,
                         id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
                       };
                       const items = [...prev.items];
+                      if (!isWithinDocumentTotalsBounds([...items, clone], prev.docDiscountBps)) {
+                        return prev;
+                      }
                       items.splice(idx + 1, 0, clone);
                       return { ...prev, items };
-                    })
-                  }
+                    });
+                  }}
                   onRemove={() =>
                     onDocChange((prev) => ({
                       ...prev,
@@ -867,6 +1046,7 @@ export function EditorPanel({
               id="payment-method"
               type="text"
               value={doc.paymentMethod}
+              maxLength={MAX_PAYMENT_METHOD}
               onChange={(e) => onDocChange((prev) => ({ ...prev, paymentMethod: e.target.value }))}
               className="b2b-input"
             />
@@ -879,6 +1059,7 @@ export function EditorPanel({
               id="doc-notes"
               rows={3}
               value={doc.notes}
+              maxLength={MAX_NOTES}
               onChange={(e) => onDocChange((prev) => ({ ...prev, notes: e.target.value }))}
               className="b2b-input resize-y"
             />

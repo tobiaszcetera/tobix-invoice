@@ -271,6 +271,8 @@ export interface UiCopy {
   moveUp: string;
   moveDown: string;
   invalidNumberHint: string;
+  totalsLimitHint: string;
+  maxItemsReached: (max: number) => string;
   sectionPayment: string;
   paymentMethodLabel: string;
   notesLabel: string;
@@ -366,6 +368,8 @@ const UI_COPY_PL: UiCopy = {
   moveUp: 'W górę',
   moveDown: 'W dół',
   invalidNumberHint: 'Wpisz poprawną wartość liczbową (przecinek lub kropka).',
+  totalsLimitHint: 'Wartość przekracza bezpieczny limit sumy dokumentu (9 999 999 999,99).',
+  maxItemsReached: (max) => `Osiągnięto maksymalną liczbę pozycji (${max}).`,
   sectionPayment: '5. Płatność i uwagi',
   paymentMethodLabel: 'Metoda płatności',
   notesLabel: 'Uwagi / warunki realizacji',
@@ -469,6 +473,8 @@ const UI_COPY_EN: UiCopy = {
   moveUp: 'Move up',
   moveDown: 'Move down',
   invalidNumberHint: 'Enter a valid number (comma or dot accepted).',
+  totalsLimitHint: 'Value exceeds the safe document total limit (9,999,999,999.99).',
+  maxItemsReached: (max) => `Maximum number of line items reached (${max}).`,
   sectionPayment: '5. Payment & Notes',
   paymentMethodLabel: 'Payment Method',
   notesLabel: 'Notes / Terms',

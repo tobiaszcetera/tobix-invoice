@@ -45,9 +45,12 @@ export default function App() {
   );
   const [data, setData] = useState<DataState>(initialDataResult.state);
 
-  const [selectedSellerId, setSelectedSellerId] = useState<string>(
-    initialSettingsResult.state.lastSellerId ?? '',
-  );
+  const [selectedSellerId, setSelectedSellerId] = useState<string>(() => {
+    const candidate = initialSettingsResult.state.lastSellerId ?? '';
+    return candidate && initialDataResult.state.sellers.some((s) => s.id === candidate)
+      ? candidate
+      : '';
+  });
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [mobileTab, setMobileTab] = useState<MobileTab>('editor');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -74,6 +77,40 @@ export default function App() {
     }, 3600);
   };
 
+  // Pure StrictMode-safe sync of default doc locale and currency from draft.
+  useEffect(() => {
+    setSettings((prev) => {
+      if (
+        prev.defaultDocLocale === data.draft.docLocale &&
+        prev.defaultCurrency === data.draft.currency
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        defaultDocLocale: data.draft.docLocale,
+        defaultCurrency: data.draft.currency,
+      };
+    });
+  }, [data.draft.docLocale, data.draft.currency]);
+
+  // Keep selectedSellerId and lastSellerId consistent with existing templates list.
+  useEffect(() => {
+    const sellerExists =
+      Boolean(selectedSellerId) && data.sellers.some((t) => t.id === selectedSellerId);
+    if (selectedSellerId && !sellerExists) {
+      setSelectedSellerId('');
+    }
+    if (
+      settings.lastSellerId !== null &&
+      !data.sellers.some((t) => t.id === settings.lastSellerId)
+    ) {
+      setSettings((prev) =>
+        prev.lastSellerId === null ? prev : { ...prev, lastSellerId: null },
+      );
+    }
+  }, [data.sellers, selectedSellerId, settings.lastSellerId]);
+
   useEffect(() => {
     document.documentElement.lang = settings.uiLocale;
     saveSettings(storage, settings);
@@ -97,20 +134,7 @@ export default function App() {
   );
 
   const updateDraft = (updater: (prev: InvoiceDocument) => InvoiceDocument) => {
-    setData((prev) => {
-      const nextDraft = updater(prev.draft);
-      if (
-        nextDraft.docLocale !== settings.defaultDocLocale ||
-        nextDraft.currency !== settings.defaultCurrency
-      ) {
-        setSettings((s) => ({
-          ...s,
-          defaultDocLocale: nextDraft.docLocale,
-          defaultCurrency: nextDraft.currency,
-        }));
-      }
-      return { ...prev, draft: nextDraft };
-    });
+    setData((prev) => ({ ...prev, draft: updater(prev.draft) }));
   };
 
   const handleUiLocaleChange = (uiLocale: Locale) => {
@@ -136,6 +160,7 @@ export default function App() {
     }));
     setSelectedSellerId('');
     setSelectedClientId('');
+    setSettings((prev) => ({ ...prev, lastSellerId: null }));
     showToast(uiCopy.toastCleared, 'info');
   };
 
@@ -264,9 +289,14 @@ export default function App() {
         showToast(uiCopy.toastBackupError, 'error');
         return;
       }
-      setSettings(parsed.settings);
+      const validSellerId =
+        parsed.settings.lastSellerId &&
+        parsed.data.sellers.some((s) => s.id === parsed.settings.lastSellerId)
+          ? parsed.settings.lastSellerId
+          : null;
+      setSettings({ ...parsed.settings, lastSellerId: validSellerId });
       setData(parsed.data);
-      setSelectedSellerId(parsed.settings.lastSellerId ?? '');
+      setSelectedSellerId(validSellerId ?? '');
       setSelectedClientId('');
       showToast(uiCopy.toastBackupImported, 'success');
     } catch {
@@ -357,6 +387,7 @@ export default function App() {
               selectedSellerId={selectedSellerId}
               selectedClientId={selectedClientId}
               onDocChange={updateDraft}
+              onLimitReached={(msg) => showToast(msg, 'error')}
               onSelectSellerTemplate={handleSelectSellerTemplate}
               onSaveSellerTemplate={handleSaveSellerTemplate}
               onDeleteSellerTemplate={handleDeleteSellerTemplate}
@@ -370,7 +401,7 @@ export default function App() {
             className={
               mobileTab === 'preview'
                 ? 'block min-w-0'
-                : 'hidden lg:sticky lg:top-[116px] lg:block min-w-0'
+                : 'hidden lg:sticky lg:top-[82px] lg:block min-w-0'
             }
           >
             <A4Preview doc={data.draft} totals={totals} uiCopy={uiCopy} />

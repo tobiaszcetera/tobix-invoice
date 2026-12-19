@@ -13,6 +13,19 @@ interface A4PreviewProps {
   uiCopy: UiCopy;
 }
 
+function renderIbanGroups(iban: string) {
+  const parts = iban.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) {
+    return <span className="break-all">{iban.trim()}</span>;
+  }
+  return parts.map((group, idx) => (
+    <span key={idx} className="inline-block whitespace-nowrap">
+      {group}
+      {idx < parts.length - 1 ? '\u00A0' : ''}
+    </span>
+  ));
+}
+
 export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
   const copy = getDocCopy(doc.docLocale);
   const hasDocDiscount = doc.docDiscountBps > 0 && totals.totalDocDiscountMinor > 0;
@@ -48,10 +61,10 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
               <span className="inline-block rounded border border-[#D97706] bg-[#FFFBEB] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#B45309]">
                 {copy.typeBadge[doc.type]}
               </span>
-              <h3 className="mt-2 text-2xl leading-tight font-bold tracking-tight text-[#0F172A]">
+              <h3 className="mt-2 break-words text-2xl leading-tight font-bold tracking-tight text-[#0F172A]">
                 {copy.typeTitle[doc.type]}
               </h3>
-              <p className="mt-0.5 font-mono text-xs font-bold text-[#475569]">
+              <p className="mt-0.5 break-all font-mono text-xs font-bold text-[#475569]">
                 {doc.number.trim() || '—'}
               </p>
             </div>
@@ -74,21 +87,23 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
 
           {/* Seller & Buyer */}
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded border border-[#E2E8F0] border-t-[3px] border-t-[#0F172A] bg-[#F8FAFC] p-3">
+            <div className="min-w-0 rounded border border-[#E2E8F0] border-t-[3px] border-t-[#0F172A] bg-[#F8FAFC] p-3">
               <div className="font-mono text-[9.5px] font-bold tracking-wider text-[#64748B] uppercase">
                 {copy.seller}
               </div>
-              <div className="mt-1.5 text-[13px] font-bold text-[#0F172A]">
+              <div className="mt-1.5 break-words text-[13px] font-bold text-[#0F172A]">
                 {doc.seller.name.trim() || '—'}
               </div>
               <div className="mt-1 space-y-0.5 text-[11px] text-[#1E293B]">
                 {doc.seller.taxId.trim() && (
-                  <p className="tabular-nums-mono text-[10.5px]">
+                  <p className="tabular-nums-mono break-all text-[10.5px]">
                     {copy.taxId}: {doc.seller.taxId.trim()}
                   </p>
                 )}
                 {sellerAddressLines.map((line, i) => (
-                  <p key={i}>{line}</p>
+                  <p key={i} className="break-words">
+                    {line}
+                  </p>
                 ))}
                 {doc.seller.email.trim() && (
                   <p className="break-all">
@@ -96,21 +111,28 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                   </p>
                 )}
                 {doc.seller.phone.trim() && (
-                  <p>
+                  <p className="break-words">
                     {copy.phone}: {doc.seller.phone.trim()}
                   </p>
                 )}
               </div>
               {hasBankInfo && (
-                <div className="mt-2 space-y-0.5 border-t border-[#E2E8F0] pt-1.5 font-mono text-[9.5px] text-[#475569]">
-                  {doc.seller.bankName.trim() && <p>{doc.seller.bankName.trim()}</p>}
+                <div className="mt-2 space-y-1 border-t border-[#E2E8F0] pt-1.5 font-mono text-[9.5px] text-[#475569]">
+                  {doc.seller.bankName.trim() && (
+                    <p className="break-words">{doc.seller.bankName.trim()}</p>
+                  )}
                   {doc.seller.iban.trim() && (
-                    <p className="break-all">
-                      {copy.iban}: {doc.seller.iban.trim()}
-                    </p>
+                    <div>
+                      <p className="text-[8.5px] font-semibold tracking-wide text-[#64748B] uppercase">
+                        {copy.iban}:
+                      </p>
+                      <p className="leading-snug text-[#1E293B]">
+                        {renderIbanGroups(doc.seller.iban)}
+                      </p>
+                    </div>
                   )}
                   {doc.seller.swift.trim() && (
-                    <p>
+                    <p className="break-words">
                       {copy.swift}: {doc.seller.swift.trim()}
                     </p>
                   )}
@@ -118,21 +140,23 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
               )}
             </div>
 
-            <div className="rounded border border-[#E2E8F0] border-t-[3px] border-t-[#0891B2] bg-[#F8FAFC] p-3">
+            <div className="min-w-0 rounded border border-[#E2E8F0] border-t-[3px] border-t-[#0891B2] bg-[#F8FAFC] p-3">
               <div className="font-mono text-[9.5px] font-bold tracking-wider text-[#64748B] uppercase">
                 {copy.buyer}
               </div>
-              <div className="mt-1.5 text-[13px] font-bold text-[#0F172A]">
+              <div className="mt-1.5 break-words text-[13px] font-bold text-[#0F172A]">
                 {doc.buyer.name.trim() || '—'}
               </div>
               <div className="mt-1 space-y-0.5 text-[11px] text-[#1E293B]">
                 {doc.buyer.taxId.trim() && (
-                  <p className="tabular-nums-mono text-[10.5px]">
+                  <p className="tabular-nums-mono break-all text-[10.5px]">
                     {copy.taxId}: {doc.buyer.taxId.trim()}
                   </p>
                 )}
                 {buyerAddressLines.map((line, i) => (
-                  <p key={i}>{line}</p>
+                  <p key={i} className="break-words">
+                    {line}
+                  </p>
                 ))}
                 {doc.buyer.email.trim() && (
                   <p className="break-all">
@@ -140,7 +164,7 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                   </p>
                 )}
                 {doc.buyer.phone.trim() && (
-                  <p>
+                  <p className="break-words">
                     {copy.phone}: {doc.buyer.phone.trim()}
                   </p>
                 )}
@@ -329,7 +353,7 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                 </span>
               </div>
 
-              <div className="mt-2 rounded bg-[#0F172A] px-3.5 py-2.5 text-white border-l-4 border-l-[#FBBF24]">
+              <div className="mt-2 rounded border-l-4 border-l-[#FBBF24] bg-[#0F172A] px-3.5 py-2.5 text-white">
                 <div className="font-mono text-[9px] font-bold tracking-wider text-[#FBBF24] uppercase">
                   {copy.totalDue}
                 </div>
@@ -344,7 +368,7 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
           {(doc.paymentMethod.trim() || doc.notes.trim()) && (
             <div className="mt-5 space-y-2 border-t border-[#E2E8F0] pt-3 text-[11px]">
               {doc.paymentMethod.trim() && (
-                <p className="text-[#1E293B]">
+                <p className="break-words text-[#1E293B]">
                   <strong className="text-[#0F172A]">{copy.paymentMethod}:</strong>{' '}
                   {doc.paymentMethod.trim()}
                 </p>
@@ -352,7 +376,7 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
               {doc.notes.trim() && (
                 <div>
                   <div className="font-bold text-[#0F172A]">{copy.notes}</div>
-                  <div className="mt-0.5 space-y-0.5 text-[#475569]">
+                  <div className="mt-0.5 space-y-0.5 break-words text-[#475569]">
                     {notesLines.map((line, i) => (
                       <p key={i}>{line || '\u00A0'}</p>
                     ))}

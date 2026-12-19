@@ -33,6 +33,10 @@ export interface PdfPartyViewModel {
   addressLines: string[];
   emailLine: string | null;
   phoneLine: string | null;
+  bankName: string | null;
+  ibanLabel: string | null;
+  ibanValue: string | null;
+  swiftLine: string | null;
   bankLines: string[];
 }
 
@@ -119,12 +123,19 @@ function buildPartyViewModel(
   copy: ReturnType<typeof getDocCopy>,
   includeBank: boolean,
 ): PdfPartyViewModel {
+  const bankName = includeBank && party.bankName.trim() ? party.bankName.trim() : null;
+  const ibanValue = includeBank && party.iban.trim() ? party.iban.trim() : null;
+  const ibanLabel = ibanValue ? `${copy.iban}:` : null;
+  const swiftLine = includeBank && party.swift.trim() ? `${copy.swift}: ${party.swift.trim()}` : null;
+
   const bankLines: string[] = [];
-  if (includeBank) {
-    if (party.bankName.trim()) bankLines.push(party.bankName.trim());
-    if (party.iban.trim()) bankLines.push(`${copy.iban}: ${party.iban.trim()}`);
-    if (party.swift.trim()) bankLines.push(`${copy.swift}: ${party.swift.trim()}`);
+  if (bankName) bankLines.push(bankName);
+  if (ibanLabel && ibanValue) {
+    bankLines.push(ibanLabel);
+    bankLines.push(ibanValue);
   }
+  if (swiftLine) bankLines.push(swiftLine);
+
   const addressLines = party.address
     .split('\n')
     .map((line) => line.trim())
@@ -137,6 +148,10 @@ function buildPartyViewModel(
     addressLines,
     emailLine: party.email.trim() ? `${copy.email}: ${party.email.trim()}` : null,
     phoneLine: party.phone.trim() ? `${copy.phone}: ${party.phone.trim()}` : null,
+    bankName,
+    ibanLabel,
+    ibanValue,
+    swiftLine,
     bankLines,
   };
 }
@@ -298,7 +313,6 @@ const COLORS = {
 function makeGlyphSanitizer(font: PDFFont): (input: string) => string {
   const supported = new Set<number>(font.getCharacterSet());
   return (input: string) => {
-    // Normalize non-breaking / narrow spaces to regular space for consistent PDF glyph support.
     const normalized = input.replace(/[\u00A0\u202F\u2007]/g, ' ').replace(/\t/g, '  ');
     let out = '';
     for (const ch of normalized) {
@@ -312,6 +326,46 @@ function makeGlyphSanitizer(font: PDFFont): (input: string) => string {
     }
     return out;
   };
+}
+
+/**
+ * Smoothly shrinks font size from maxSize down to minSize in 0.25pt steps
+ * until text fits within maxWidth. If it still overflows at minSize, truncates with ellipsis.
+ */
+function fitTextToWidth(
+  text: string,
+  font: PDFFont,
+  maxSize: number,
+  minSize: number,
+  maxWidth: number,
+  sanitize: (s: string) => string,
+): { text: string; size: number } {
+  const clean = sanitize(text);
+  const safeMaxWidth = Math.max(4, maxWidth);
+  if (!clean) return { text: '', size: maxSize };
+
+  let size = maxSize;
+  while (size > minSize && font.widthOfTextAtSize(clean, size) > safeMaxWidth) {
+    size = Math.max(minSize, Math.round((size - 0.25) * 100) / 100);
+  }
+
+  if (font.widthOfTextAtSize(clean, size) <= safeMaxWidth) {
+    return { text: clean, size };
+  }
+
+  const rawEllipsis = sanitize('…');
+  const ellipsis = rawEllipsis === '?' ? '...' : rawEllipsis;
+  const chars = [...clean];
+  let truncated = '';
+  for (const ch of chars) {
+    const candidate = `${truncated}${ch}${ellipsis}`;
+    if (font.widthOfTextAtSize(candidate, size) > safeMaxWidth) {
+      break;
+    }
+    truncated += ch;
+  }
+
+  return { text: truncated ? `${truncated}${ellipsis}` : ellipsis, size };
 }
 
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number, sanitize: (s: string) => string): string[] {
@@ -378,15 +432,16 @@ interface ColumnSpec {
   align: 'left' | 'right' | 'center';
 }
 
+// Rebalanced column widths summing to CONTENT_WIDTH (515.28 pt).
 const ITEM_COLUMNS: readonly ColumnSpec[] = [
   { key: 'index', x: MARGIN_X, width: 24, align: 'center' },
-  { key: 'description', x: MARGIN_X + 24, width: 185.28, align: 'left' },
-  { key: 'qty', x: MARGIN_X + 209.28, width: 40, align: 'right' },
-  { key: 'unit', x: MARGIN_X + 249.28, width: 36, align: 'center' },
+  { key: 'description', x: MARGIN_X + 24, width: 175.28, align: 'left' },
+  { key: 'qty', x: MARGIN_X + 199.28, width: 46, align: 'right' },
+  { key: 'unit', x: MARGIN_X + 245.28, width: 40, align: 'center' },
   { key: 'unitPrice', x: MARGIN_X + 285.28, width: 68, align: 'right' },
-  { key: 'discount', x: MARGIN_X + 353.28, width: 40, align: 'right' },
-  { key: 'vatRate', x: MARGIN_X + 393.28, width: 40, align: 'center' },
-  { key: 'lineNet', x: MARGIN_X + 433.28, width: 82, align: 'right' },
+  { key: 'discount', x: MARGIN_X + 353.28, width: 38, align: 'right' },
+  { key: 'vatRate', x: MARGIN_X + 391.28, width: 40, align: 'center' },
+  { key: 'lineNet', x: MARGIN_X + 431.28, width: 84, align: 'right' },
 ];
 
 /**
@@ -436,14 +491,19 @@ export async function buildDocumentPdfBytes(
   const drawContinuationHeader = (target: PDFPage): number => {
     drawTopAccentBar(target);
     const y = A4_HEIGHT - 34;
-    target.drawText(sanitizeSansBold(vm.title), { x: MARGIN_X, y, size: 11, font: bold, color: COLORS.ink });
+    const titleStr = sanitizeSansBold(vm.title);
+    const titleWidth = bold.widthOfTextAtSize(titleStr, 11);
+    target.drawText(titleStr, { x: MARGIN_X, y, size: 11, font: bold, color: COLORS.ink });
+
+    const maxNumW = Math.max(80, CONTENT_WIDTH - titleWidth - 16);
+    const fittedNum = fitTextToWidth(vm.number, monoBold, 9.5, 5.8, maxNumW, sanitizeMonoBold);
     drawRightText(
       target,
-      sanitizeMonoBold(vm.number),
+      fittedNum.text,
       MARGIN_X + CONTENT_WIDTH,
       y,
       monoBold,
-      9.5,
+      fittedNum.size,
       COLORS.muted,
     );
     target.drawLine({
@@ -466,14 +526,27 @@ export async function buildDocumentPdfBytes(
     });
     const textY = yTop - 15;
     for (const col of ITEM_COLUMNS) {
-      const label = sanitizeSansBold(vm.tableHeaders[col.key]);
+      const fitted = fitTextToWidth(
+        vm.tableHeaders[col.key],
+        bold,
+        7.2,
+        5.6,
+        col.width - 8,
+        sanitizeSansBold,
+      );
       if (col.align === 'right') {
-        drawRightText(target, label, col.x + col.width - 5, textY, bold, 7.2, COLORS.white);
+        drawRightText(target, fitted.text, col.x + col.width - 4, textY, bold, fitted.size, COLORS.white);
       } else if (col.align === 'center') {
-        const w = bold.widthOfTextAtSize(label, 7.2);
-        target.drawText(label, { x: col.x + (col.width - w) / 2, y: textY, size: 7.2, font: bold, color: COLORS.white });
+        const w = bold.widthOfTextAtSize(fitted.text, fitted.size);
+        target.drawText(fitted.text, {
+          x: col.x + (col.width - w) / 2,
+          y: textY,
+          size: fitted.size,
+          font: bold,
+          color: COLORS.white,
+        });
       } else {
-        target.drawText(label, { x: col.x + 5, y: textY, size: 7.2, font: bold, color: COLORS.white });
+        target.drawText(fitted.text, { x: col.x + 5, y: textY, size: fitted.size, font: bold, color: COLORS.white });
       }
     }
     return yTop - h;
@@ -503,8 +576,12 @@ export async function buildDocumentPdfBytes(
   addNewPage(false);
   page = pages[0];
 
+  const metaW = 192;
+  const metaX = MARGIN_X + CONTENT_WIDTH - metaW;
+  const leftHeaderMaxW = metaX - MARGIN_X - 12;
+
   const badgeText = sanitizeMonoBold(vm.badge);
-  const badgeW = monoBold.widthOfTextAtSize(badgeText, 7) + 12;
+  const badgeW = Math.min(leftHeaderMaxW, monoBold.widthOfTextAtSize(badgeText, 7) + 12);
   page.drawRectangle({
     x: MARGIN_X,
     y: cursorY - 14,
@@ -516,15 +593,13 @@ export async function buildDocumentPdfBytes(
   });
   page.drawText(badgeText, { x: MARGIN_X + 6, y: cursorY - 9.5, size: 7, font: monoBold, color: COLORS.amber });
 
-  const titleText = sanitizeSansBold(vm.title);
-  page.drawText(titleText, { x: MARGIN_X, y: cursorY - 39, size: 21, font: bold, color: COLORS.ink });
+  const fittedTitle = fitTextToWidth(vm.title, bold, 21, 14, leftHeaderMaxW, sanitizeSansBold);
+  page.drawText(fittedTitle.text, { x: MARGIN_X, y: cursorY - 39, size: fittedTitle.size, font: bold, color: COLORS.ink });
 
-  const numText = sanitizeMonoBold(vm.number);
-  page.drawText(numText, { x: MARGIN_X, y: cursorY - 56, size: 11, font: monoBold, color: COLORS.muted });
+  const fittedNum = fitTextToWidth(vm.number, monoBold, 11, 6.2, leftHeaderMaxW, sanitizeMonoBold);
+  page.drawText(fittedNum.text, { x: MARGIN_X, y: cursorY - 56, size: fittedNum.size, font: monoBold, color: COLORS.muted });
 
   // Meta box on the right
-  const metaW = 192;
-  const metaX = MARGIN_X + CONTENT_WIDTH - metaW;
   const metaH = 56;
   page.drawRectangle({
     x: metaX,
@@ -537,8 +612,11 @@ export async function buildDocumentPdfBytes(
   });
   let metaY = cursorY - 16;
   for (const row of vm.metaRows) {
-    page.drawText(sanitizeSans(row.label), { x: metaX + 10, y: metaY, size: 8, font: regular, color: COLORS.muted });
-    drawRightText(page, sanitizeMonoBold(row.value), metaX + metaW - 10, metaY, monoBold, 8.2, COLORS.ink);
+    const fittedVal = fitTextToWidth(row.value, monoBold, 8.2, 6, 86, sanitizeMonoBold);
+    const valW = monoBold.widthOfTextAtSize(fittedVal.text, fittedVal.size);
+    const fittedLbl = fitTextToWidth(row.label, regular, 8, 6, metaW - valW - 26, sanitizeSans);
+    page.drawText(fittedLbl.text, { x: metaX + 10, y: metaY, size: fittedLbl.size, font: regular, color: COLORS.muted });
+    drawRightText(page, fittedVal.text, metaX + metaW - 10, metaY, monoBold, fittedVal.size, COLORS.ink);
     metaY -= 15;
   }
 
@@ -554,6 +632,13 @@ export async function buildDocumentPdfBytes(
   // --- TWO-COLUMN PARTIES ---
   const gap = 16;
   const cardW = (CONTENT_WIDTH - gap) / 2;
+
+  interface BankRenderEntry {
+    text: string;
+    size: number;
+    mutedLabel?: boolean;
+  }
+
   const measurePartyLines = (party: PdfPartyViewModel) => {
     const innerW = cardW - 20;
     const nameLines = wrapText(party.name, bold, 9.5, innerW, sanitizeSansBold);
@@ -578,19 +663,41 @@ export async function buildDocumentPdfBytes(
         detailLines.push({ text: l, mono: false });
       }
     }
-    const bankLines: string[] = [];
-    for (const b of party.bankLines) {
-      for (const l of wrapText(b, monoRegular, 7.1, innerW, sanitizeMono)) {
-        bankLines.push(l);
+
+    const bankEntries: BankRenderEntry[] = [];
+    if (party.bankName) {
+      for (const l of wrapText(party.bankName, monoRegular, 7.1, innerW, sanitizeMono)) {
+        bankEntries.push({ text: l, size: 7.1 });
       }
     }
+    if (party.ibanLabel && party.ibanValue) {
+      bankEntries.push({
+        text: fitTextToWidth(party.ibanLabel, monoRegular, 6.8, 5.8, innerW, sanitizeMono).text,
+        size: 6.8,
+        mutedLabel: true,
+      });
+      // Standard IBAN (up to ~38 chars) stays cleanly on one line via fitTextToWidth.
+      if (party.ibanValue.length <= 40) {
+        const fittedIban = fitTextToWidth(party.ibanValue, monoRegular, 7.4, 5.6, innerW, sanitizeMono);
+        bankEntries.push({ text: fittedIban.text, size: fittedIban.size });
+      } else {
+        for (const l of wrapText(party.ibanValue, monoRegular, 7.0, innerW, sanitizeMono)) {
+          bankEntries.push({ text: l, size: 7.0 });
+        }
+      }
+    }
+    if (party.swiftLine) {
+      const fittedSwift = fitTextToWidth(party.swiftLine, monoRegular, 7.1, 5.8, innerW, sanitizeMono);
+      bankEntries.push({ text: fittedSwift.text, size: fittedSwift.size });
+    }
+
     const height =
       26 +
       nameLines.length * 12.5 +
       detailLines.length * 11 +
-      (bankLines.length > 0 ? 10 + bankLines.length * 10 : 0) +
+      (bankEntries.length > 0 ? 10 + bankEntries.length * 10 : 0) +
       10;
-    return { nameLines, detailLines, bankLines, height };
+    return { nameLines, detailLines, bankEntries, height };
   };
 
   const sellerMeasured = measurePartyLines(vm.seller);
@@ -641,7 +748,7 @@ export async function buildDocumentPdfBytes(
       py -= 11;
     }
 
-    if (measured.bankLines.length > 0) {
+    if (measured.bankEntries.length > 0) {
       py -= 4;
       page.drawLine({
         start: { x: x + 10, y: py + 4 },
@@ -650,9 +757,15 @@ export async function buildDocumentPdfBytes(
         color: COLORS.border,
       });
       py -= 6;
-      for (const bl of measured.bankLines) {
-        page.drawText(bl, { x: x + 10, y: py, size: 7.1, font: monoRegular, color: COLORS.muted });
-        py -= 10;
+      for (const be of measured.bankEntries) {
+        page.drawText(be.text, {
+          x: x + 10,
+          y: py,
+          size: be.size,
+          font: monoRegular,
+          color: be.mutedLabel ? COLORS.subtle : COLORS.muted,
+        });
+        py -= be.mutedLabel ? 9 : 10.5;
       }
     }
   };
@@ -716,16 +829,22 @@ export async function buildDocumentPdfBytes(
         const useMono = col.key !== 'unit';
         const fnt = col.key === 'lineNet' ? monoBold : useMono ? monoRegular : regular;
         const san = col.key === 'lineNet' ? sanitizeMonoBold : useMono ? sanitizeMono : sanitizeSans;
-        const val = san(row[col.key]);
-        const fontSize = col.key === 'unit' ? 7.6 : 7.8;
+        const baseSize = col.key === 'unit' ? 7.6 : 7.8;
+        const fitted = fitTextToWidth(row[col.key], fnt, baseSize, 5.6, col.width - 7, san);
 
         if (col.align === 'right') {
-          drawRightText(page, val, col.x + col.width - 5, firstLineY, fnt, fontSize, COLORS.text);
+          drawRightText(page, fitted.text, col.x + col.width - 4, firstLineY, fnt, fitted.size, COLORS.text);
         } else if (col.align === 'center') {
-          const w = fnt.widthOfTextAtSize(val, fontSize);
-          page.drawText(val, { x: col.x + (col.width - w) / 2, y: firstLineY, size: fontSize, font: fnt, color: COLORS.muted });
+          const w = fnt.widthOfTextAtSize(fitted.text, fitted.size);
+          page.drawText(fitted.text, {
+            x: col.x + (col.width - w) / 2,
+            y: firstLineY,
+            size: fitted.size,
+            font: fnt,
+            color: COLORS.muted,
+          });
         } else {
-          page.drawText(val, { x: col.x + 5, y: firstLineY, size: fontSize, font: fnt, color: COLORS.text });
+          page.drawText(fitted.text, { x: col.x + 4, y: firstLineY, size: fitted.size, font: fnt, color: COLORS.text });
         }
       }
 
@@ -794,19 +913,18 @@ export async function buildDocumentPdfBytes(
   });
   let vx = MARGIN_X;
   for (const col of vatCols) {
-    const lbl = sanitizeSansBold(col.label);
-    const fs = vm.hasDocDiscount ? 6.1 : 6.9;
+    const baseSize = vm.hasDocDiscount ? 6.1 : 6.9;
+    const fitted = fitTextToWidth(col.label, bold, baseSize, 5.4, col.w - 6, sanitizeSansBold);
     if (col.align === 'right') {
-      drawRightText(page, lbl, vx + col.w - 4, vatHeaderY - 12.5, bold, fs, COLORS.muted);
+      drawRightText(page, fitted.text, vx + col.w - 3, vatHeaderY - 12.5, bold, fitted.size, COLORS.muted);
     } else {
-      page.drawText(lbl, { x: vx + 5, y: vatHeaderY - 12.5, size: fs, font: bold, color: COLORS.muted });
+      page.drawText(fitted.text, { x: vx + 4, y: vatHeaderY - 12.5, size: fitted.size, font: bold, color: COLORS.muted });
     }
     vx += col.w;
   }
 
   let vy = vatHeaderY - 19;
-  const rowsToRender = vm.vatRows.length > 0 ? vm.vatRows : [];
-  for (const vr of rowsToRender) {
+  for (const vr of vm.vatRows) {
     page.drawRectangle({
       x: MARGIN_X,
       y: vy - vatRowH,
@@ -820,35 +938,47 @@ export async function buildDocumentPdfBytes(
     for (const col of vatCols) {
       const fnt = col.key === 'vatRate' ? bold : monoRegular;
       const san = col.key === 'vatRate' ? sanitizeSansBold : sanitizeMono;
-      const txt = san(vr[col.key]);
-      const fs = vm.hasDocDiscount ? 6.8 : 7.4;
+      const baseSize = vm.hasDocDiscount ? 6.8 : 7.4;
+      const fitted = fitTextToWidth(vr[col.key], fnt, baseSize, 5.4, col.w - 6, san);
       if (col.align === 'right') {
-        drawRightText(page, txt, rx + col.w - 4, vy - 12, fnt, fs, COLORS.text);
+        drawRightText(page, fitted.text, rx + col.w - 3, vy - 12, fnt, fitted.size, COLORS.text);
       } else {
-        page.drawText(txt, { x: rx + 5, y: vy - 12, size: fs, font: fnt, color: COLORS.ink });
+        page.drawText(fitted.text, { x: rx + 4, y: vy - 12, size: fitted.size, font: fnt, color: COLORS.ink });
       }
       rx += col.w;
     }
     vy -= vatRowH;
   }
 
-  // Right: Totals & Total Due Card
+  // Right: Totals & Total Due Card (guaranteed separation between label and amount)
   let ty = summaryTopY - 11;
   const drawSummaryRow = (label: string, value: string, boldRow = false, color = COLORS.text) => {
-    page.drawText(sanitizeSans(label), {
+    const valFont = boldRow ? monoBold : monoRegular;
+    const valSan = boldRow ? sanitizeMonoBold : sanitizeMono;
+    const lblFont = boldRow ? bold : regular;
+    const lblSan = boldRow ? sanitizeSansBold : sanitizeSans;
+    const valBase = boldRow ? 8.2 : 7.8;
+    const lblBase = boldRow ? 8.2 : 7.7;
+
+    const fittedVal = fitTextToWidth(value, valFont, valBase, 5.4, Math.floor(rightW * 0.56), valSan);
+    const valWidth = valFont.widthOfTextAtSize(fittedVal.text, fittedVal.size);
+    const maxLabelW = Math.max(36, rightW - valWidth - 16);
+    const fittedLbl = fitTextToWidth(label, lblFont, lblBase, 5.4, maxLabelW, lblSan);
+
+    page.drawText(fittedLbl.text, {
       x: rightX + 4,
       y: ty,
-      size: boldRow ? 8.2 : 7.7,
-      font: boldRow ? bold : regular,
+      size: fittedLbl.size,
+      font: lblFont,
       color: boldRow ? COLORS.ink : COLORS.muted,
     });
     drawRightText(
       page,
-      sanitizeMono(value),
+      fittedVal.text,
       rightX + rightW - 4,
       ty,
-      boldRow ? monoBold : monoRegular,
-      boldRow ? 8.2 : 7.8,
+      valFont,
+      fittedVal.size,
       color,
     );
     ty -= 14.5;
@@ -887,21 +1017,23 @@ export async function buildDocumentPdfBytes(
     font: monoBold,
     color: COLORS.amberBright,
   });
-  const dueVal = sanitizeMonoBold(vm.summary.totalDueValue);
-  const dueSize = dueVal.length > 16 ? 11.5 : 13.5;
-  drawRightText(page, dueVal, rightX + rightW - 10, ty - 20, monoBold, dueSize, COLORS.white);
+  const fittedDue = fitTextToWidth(vm.summary.totalDueValue, monoBold, 13.5, 7.2, rightW - 20, sanitizeMonoBold);
+  drawRightText(page, fittedDue.text, rightX + rightW - 10, ty - 20, monoBold, fittedDue.size, COLORS.white);
 
   cursorY = Math.min(vy, ty - dueBoxH + 10) - 20;
 
-  // --- PAYMENT METHOD & NOTES ---
+  // --- PAYMENT METHOD (multi-line wrapped) & NOTES ---
   if (vm.paymentMethodValue || vm.notesLines.length > 0) {
+    const paymentTextLines = vm.paymentMethodValue
+      ? wrapText(`${vm.paymentMethodLabel}: ${vm.paymentMethodValue}`, regular, 8.1, CONTENT_WIDTH - 4, sanitizeSans)
+      : [];
     const wrappedNotes: string[] = [];
     for (const nl of vm.notesLines) {
-      wrappedNotes.push(...wrapText(nl, regular, 8, CONTENT_WIDTH - 20, sanitizeSans));
+      wrappedNotes.push(...wrapText(nl, regular, 8, CONTENT_WIDTH - 4, sanitizeSans));
     }
-    const paymentH = vm.paymentMethodValue ? 24 : 0;
+    const paymentH = paymentTextLines.length > 0 ? paymentTextLines.length * 11.8 + 8 : 0;
     const notesH = wrappedNotes.length > 0 ? 18 + wrappedNotes.length * 11.5 : 0;
-    const blockH = paymentH + notesH + 12;
+    const blockH = paymentH + notesH + 8;
 
     if (blockH <= A4_HEIGHT - 140) {
       ensureSpace(blockH, false);
@@ -909,26 +1041,41 @@ export async function buildDocumentPdfBytes(
       ensureSpace(36, false);
     }
 
-    if (vm.paymentMethodValue) {
-      page.drawText(sanitizeSansBold(`${vm.paymentMethodLabel}:`), {
-        x: MARGIN_X,
-        y: cursorY,
-        size: 8.2,
-        font: bold,
-        color: COLORS.ink,
-      });
-      const labelW = bold.widthOfTextAtSize(sanitizeSansBold(`${vm.paymentMethodLabel}:`), 8.2);
-      page.drawText(sanitizeSans(vm.paymentMethodValue), {
-        x: MARGIN_X + labelW + 6,
-        y: cursorY,
-        size: 8.2,
-        font: regular,
-        color: COLORS.text,
-      });
-      cursorY -= 18;
+    if (paymentTextLines.length > 0) {
+      const labelPrefix = sanitizeSansBold(`${vm.paymentMethodLabel}: `);
+      const labelW = bold.widthOfTextAtSize(labelPrefix, 8.1);
+      const firstLineMaxW = CONTENT_WIDTH - labelW - 4;
+      const valWrapped = firstLineMaxW > 80
+        ? wrapText(vm.paymentMethodValue ?? '', regular, 8.1, firstLineMaxW, sanitizeSans)
+        : [];
+
+      if (valWrapped.length === 1) {
+        ensureSpace(14, false);
+        page.drawText(labelPrefix, { x: MARGIN_X, y: cursorY, size: 8.1, font: bold, color: COLORS.ink });
+        page.drawText(valWrapped[0], { x: MARGIN_X + labelW, y: cursorY, size: 8.1, font: regular, color: COLORS.text });
+        cursorY -= 16;
+      } else {
+        ensureSpace(14, false);
+        page.drawText(sanitizeSansBold(`${vm.paymentMethodLabel}:`), {
+          x: MARGIN_X,
+          y: cursorY,
+          size: 8.1,
+          font: bold,
+          color: COLORS.ink,
+        });
+        cursorY -= 12;
+        const wrappedValOnly = wrapText(vm.paymentMethodValue ?? '', regular, 8.0, CONTENT_WIDTH - 4, sanitizeSans);
+        for (const pLine of wrappedValOnly) {
+          ensureSpace(13, false);
+          page.drawText(pLine, { x: MARGIN_X, y: cursorY, size: 8.0, font: regular, color: COLORS.text });
+          cursorY -= 11.5;
+        }
+        cursorY -= 6;
+      }
     }
 
     if (wrappedNotes.length > 0) {
+      ensureSpace(18, false);
       page.drawText(sanitizeSansBold(vm.notesLabel), {
         x: MARGIN_X,
         y: cursorY,
@@ -957,7 +1104,6 @@ export async function buildDocumentPdfBytes(
   const disclaimerH = 22 + disclaimerLines.length * 10.6;
   ensureSpace(disclaimerH + 10, false);
 
-  // Anchor disclaimer nicely near bottom of final page if there is extra breathing room.
   const preferredBottomY = FOOTER_SAFE_Y + 12 + disclaimerH;
   const disclaimerTopY = cursorY - disclaimerH > FOOTER_SAFE_Y + 12
     ? Math.min(cursorY, preferredBottomY)
