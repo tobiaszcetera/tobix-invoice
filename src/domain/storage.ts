@@ -6,7 +6,7 @@ import {
   isValidVatRate,
   isWithinDocumentTotalsBounds,
 } from './money.ts';
-import { createEmptyParty, createSampleDocument } from './samples.ts';
+import { createBlankDocument, createEmptyParty, createSampleDocument } from './samples.ts';
 import type {
   BackupPayload,
   Currency,
@@ -249,9 +249,14 @@ export function validateData(raw: unknown): DataState | null {
   };
 }
 
+interface LoadSettingsOptions {
+  pathname?: string;
+  languages?: readonly string[] | null;
+}
+
 export function loadSettings(
   storage: StorageLike | null,
-  options?: { pathname?: string; languages?: readonly string[] | null },
+  options?: LoadSettingsOptions,
 ): { state: SettingsState; ok: boolean } {
   const pathname = options?.pathname ?? '';
   const languages = options?.languages;
@@ -318,6 +323,19 @@ export function saveData(storage: StorageLike | null, data: DataState): boolean 
     return true;
   } catch {
     return false;
+  }
+}
+
+export function resetDraftInStorage(storage: StorageLike | null, options: LoadSettingsOptions): void {
+  const { state: settings } = loadSettings(storage, options);
+  const { defaultDocLocale, defaultCurrency } = settings;
+  const { state: data } = loadData(storage, defaultDocLocale, defaultCurrency);
+  const saved = saveData(storage, {
+    ...data,
+    draft: createBlankDocument(defaultDocLocale, defaultCurrency),
+  });
+  if (!saved) {
+    saveSettings(storage, settings);
   }
 }
 

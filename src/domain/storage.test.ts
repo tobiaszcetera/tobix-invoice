@@ -9,6 +9,7 @@ import {
   loadData,
   loadSettings,
   parseAndValidateBackup,
+  resetDraftInStorage,
   resolveInitialLocale,
   saveData,
   saveSettings,
@@ -16,7 +17,7 @@ import {
   upsertPartyTemplate,
   type StorageLike,
 } from './storage.ts';
-import { createEmptyParty } from './samples.ts';
+import { createBlankDocument, createEmptyParty } from './samples.ts';
 
 function createMemoryStorage(): StorageLike & { store: Map<string, string> } {
   const store = new Map<string, string>();
@@ -117,6 +118,61 @@ describe('storage (strictly 2 keys)', () => {
 
     assert.equal(loadSettings(null).ok, false);
     assert.equal(saveData(null, getDefaultData()), false);
+  });
+});
+
+describe('resetDraftInStorage', () => {
+  it('resets only the draft using saved document preferences and preserves both template lists', () => {
+    const storage = createMemoryStorage();
+    const data = getDefaultData('en', 'EUR');
+    data.sellers = upsertPartyTemplate([], data.draft.seller, 'Seller').list;
+    data.clients = upsertPartyTemplate([], data.draft.buyer, 'Client').list;
+    const settings = {
+      ...getDefaultSettings('pl'),
+      defaultCurrency: 'USD' as const,
+      lastSellerId: data.sellers[0].id,
+    };
+    assert.ok(saveSettings(storage, settings));
+    assert.ok(saveData(storage, data));
+
+    resetDraftInStorage(storage, { pathname: '/', languages: ['en-US'] });
+
+    assert.deepEqual(loadSettings(storage).state, settings);
+    assert.deepEqual(loadData(storage).state, {
+      draft: createBlankDocument('pl', 'USD'),
+      sellers: data.sellers,
+      clients: data.clients,
+    });
+  });
+
+  it('uses the URL and browser language when storage is empty', () => {
+    for (const [pathname, language, locale, currency] of [
+      ['/', 'en-US', 'en', 'EUR'],
+      ['/', 'pl-PL', 'pl', 'PLN'],
+      ['/pl/', 'en-US', 'pl', 'PLN'],
+    ] as const) {
+      const storage = createMemoryStorage();
+      resetDraftInStorage(storage, { pathname, languages: [language] });
+
+      assert.deepEqual(loadData(storage).state.draft, createBlankDocument(locale, currency));
+      assert.deepEqual([...storage.store.keys()], [DATA_KEY]);
+    }
+  });
+
+  it('saves the resolved UI locale and keeps document preferences if the draft write fails', () => {
+    const storage = createMemoryStorage();
+    const settings = { ...getDefaultSettings('en'), defaultCurrency: 'USD' as const };
+    assert.ok(saveSettings(storage, settings));
+    const write = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key === DATA_KEY) throw new Error('QuotaExceededError');
+      write(key, value);
+    };
+
+    resetDraftInStorage(storage, { pathname: '/pl/', languages: ['en-US'] });
+
+    assert.deepEqual(loadSettings(storage).state, { ...settings, uiLocale: 'pl' });
+    assert.equal(storage.getItem(DATA_KEY), null);
   });
 });
 
