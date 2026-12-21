@@ -121,6 +121,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = settings.uiLocale;
+    document.title = uiCopy.pageTitle;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) {
       canonical.href =
@@ -128,6 +129,9 @@ export default function App() {
           ? 'https://invoice.tobix.app/pl/'
           : 'https://invoice.tobix.app/';
     }
+  }, [settings.uiLocale, uiCopy.pageTitle]);
+
+  useEffect(() => {
     saveSettings(storage, settings);
   }, [settings, storage]);
 
@@ -166,6 +170,10 @@ export default function App() {
   };
 
   const handleLoadSample = () => {
+    const { items, seller, buyer } = data.draft;
+    if (items.length > 0 || seller.name.trim() || buyer.name.trim()) {
+      if (!window.confirm(uiCopy.confirmLoadSample)) return;
+    }
     setData((prev) => ({
       ...prev,
       draft: createSampleDocument(prev.draft.docLocale, prev.draft.currency),
@@ -433,7 +441,7 @@ export default function App() {
         </div>
       </main>
 
-      <Footer copy={uiCopy} />
+      <Footer uiLocale={settings.uiLocale} copy={uiCopy} />
 
       {/* Mobile Sticky Bottom Bar (< 1024px) */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#2A3548] bg-[#141923]/95 px-4 py-2.5 backdrop-blur-md lg:hidden">

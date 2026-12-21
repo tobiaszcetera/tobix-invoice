@@ -1,6 +1,13 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { createBlankDocument } from '../domain/samples.ts';
-import { getBrowserStorage, loadData, saveData, saveSettings, getDefaultSettings } from '../domain/storage.ts';
+import {
+  getBrowserLanguages,
+  getBrowserStorage,
+  getDefaultCurrencyForLocale,
+  loadData,
+  resolveInitialLocale,
+  saveData,
+} from '../domain/storage.ts';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -23,16 +30,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   private handleResetDraft = (): void => {
     const storage = getBrowserStorage();
-    const loaded = loadData(storage);
+    const locale = resolveInitialLocale({
+      pathname: window.location.pathname,
+      languages: getBrowserLanguages(),
+    });
+    const currency = getDefaultCurrencyForLocale(locale);
+    const loaded = loadData(storage, locale, currency);
     const nextData = {
-      draft: createBlankDocument('pl', 'PLN'),
+      draft: createBlankDocument(locale, currency),
       sellers: loaded.state.sellers,
       clients: loaded.state.clients,
     };
-    const saved = saveData(storage, nextData);
-    if (!saved) {
-      saveSettings(storage, getDefaultSettings());
-    }
+    saveData(storage, nextData);
     this.setState({ hasError: false });
     window.location.reload();
   };

@@ -214,6 +214,7 @@ export function getDocCopy(locale: Locale): DocCopy {
 }
 
 export interface UiCopy {
+  pageTitle: string;
   brandSubtitle: string;
   clientSideBadge: string;
   uiLangLabel: string;
@@ -299,10 +300,12 @@ export interface UiCopy {
   vatRateOption: Record<VatRate, string>;
   noItemsWarning: string;
   previewOverflowHint: (count: number) => string;
+  confirmLoadSample: string;
   confirmClear: string;
 }
 
 const UI_COPY_PL: UiCopy = {
+  pageTitle: 'InvoicePixel Engine — Darmowy generator wycen, kosztorysów i proform PDF online | Tobix.app',
   brandSubtitle: 'Wyceny, kosztorysy i proformy PDF',
   clientSideBadge: '100% CLIENT-SIDE',
   uiLangLabel: 'UI',
@@ -377,7 +380,7 @@ const UI_COPY_PL: UiCopy = {
   summaryBarVat: 'VAT',
   summaryBarGross: 'Do zapłaty',
   footerHome: 'Tobix.app',
-  footerPrivacy: 'Privacy',
+  footerPrivacy: 'Prywatność',
   footerCookies: 'Cookies',
   footerLocalNote: 'Zero backendu • Zero trackerów • Wyłącznie 2 klucze localStorage',
   toastSampleLoaded: 'Wczytano przykładowy dokument B2B.',
@@ -404,10 +407,12 @@ const UI_COPY_PL: UiCopy = {
   noItemsWarning: 'Dodaj co najmniej jedną pozycję, aby wygenerować pełny kosztorys.',
   previewOverflowHint: (count) =>
     `Przy ${count} pozycjach eksport PDF automatycznie podzieli dokument na kolejne strony A4 z powtórzonym nagłówkiem tabeli.`,
+  confirmLoadSample: 'Czy zastąpić bieżący szkic przykładowym dokumentem?',
   confirmClear: 'Czy wyczyścić bieżący szkic i rozpocząć nowy dokument?',
 };
 
 const UI_COPY_EN: UiCopy = {
+  pageTitle: 'InvoicePixel Engine — Free Client-Side Estimate, Quote & Proforma PDF Generator | Tobix.app',
   brandSubtitle: 'Client-side PDF estimates, quotes & proformas',
   clientSideBadge: '100% CLIENT-SIDE',
   uiLangLabel: 'UI',
@@ -509,6 +514,7 @@ const UI_COPY_EN: UiCopy = {
   noItemsWarning: 'Add at least one line item to generate a complete quote.',
   previewOverflowHint: (count) =>
     `With ${count} items, PDF export automatically paginates onto multiple A4 pages with repeated table headers.`,
+  confirmLoadSample: 'Replace the current draft with the sample document?',
   confirmClear: 'Clear the current draft and start a new document?',
 };
 

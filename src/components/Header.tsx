@@ -67,7 +67,7 @@ export function Header({
               role="group"
               aria-label={copy.uiLangLabel}
             >
-              {(['pl', 'en'] as const).map((loc) => {
+              {(['en', 'pl'] as const).map((loc) => {
                 const active = uiLocale === loc;
                 return (
                   <button

@@ -71,6 +71,31 @@ describe('storage (strictly 2 keys)', () => {
     assert.equal(loadedData.state.draft.currency, 'EUR');
   });
 
+  it('keeps the saved draft and document preferences when the UI switches to Polish', () => {
+    const storage = createMemoryStorage();
+    const settings = {
+      ...getDefaultSettings('en'),
+      defaultCurrency: 'USD' as const,
+      lastSellerId: 'tpl-1',
+    };
+    const data = getDefaultData('en', 'USD');
+    data.draft.number = 'CUSTOM/42';
+    assert.ok(saveSettings(storage, settings));
+    assert.ok(saveData(storage, data));
+
+    const switched = loadSettings(storage, { pathname: '/pl/', languages: ['en-US'] });
+    assert.deepEqual(switched.state, { ...settings, uiLocale: 'pl' });
+    assert.deepEqual(loadSettings(storage).state, settings);
+    assert.ok(saveSettings(storage, switched.state));
+
+    const { state } = loadSettings(storage, { pathname: '/', languages: ['en-US'] });
+    assert.deepEqual(state, { ...settings, uiLocale: 'pl' });
+    const reloaded = loadData(storage, state.defaultDocLocale, state.defaultCurrency);
+    assert.equal(reloaded.state.draft.docLocale, 'en');
+    assert.deepEqual(reloaded.state.draft, data.draft);
+    assert.equal(storage.store.size, 2);
+  });
+
   it('recovers gracefully from corrupted JSON and throwing/missing storage', () => {
     const corrupt = createMemoryStorage();
     corrupt.store.set(SETTINGS_KEY, '{not-json');
@@ -217,6 +242,20 @@ describe('resolveInitialLocale', () => {
       resolveInitialLocale({ pathname: '/', savedLocale: null, languages: undefined }),
       'en',
     );
+  });
+
+  it('uses the URL and browser language for a fresh draft when storage is unavailable', () => {
+    for (const [pathname, language, locale, currency] of [
+      ['/', 'en-US', 'en', 'EUR'],
+      ['/', 'pl-PL', 'pl', 'PLN'],
+      ['/pl/', 'en-US', 'pl', 'PLN'],
+    ] as const) {
+      const { state } = loadSettings(null, { pathname, languages: [language] });
+      const { draft } = loadData(null, state.defaultDocLocale, state.defaultCurrency).state;
+      assert.equal(state.uiLocale, locale);
+      assert.equal(draft.docLocale, locale);
+      assert.equal(draft.currency, currency);
+    }
   });
 
   it('initializes default docLocale and currency consistently from detected locale when storage is empty', () => {

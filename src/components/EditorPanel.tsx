@@ -755,7 +755,7 @@ export function EditorPanel({
             <div>
               <label className="b2b-label">{copy.docLocaleLabel}</label>
               <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#2A3548] bg-[#0D1117] p-0.5">
-                {(['pl', 'en'] as const).map((loc) => {
+                {(['en', 'pl'] as const).map((loc) => {
                   const active = doc.docLocale === loc;
                   return (
                     <button
