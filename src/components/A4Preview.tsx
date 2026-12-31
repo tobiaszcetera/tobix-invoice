@@ -65,18 +65,18 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                 {copy.typeTitle[doc.type]}
               </h3>
               <p className="mt-0.5 break-all font-mono text-xs font-bold text-[#475569]">
-                {doc.number.trim() || '—'}
+                {doc.number.trim() || '-'}
               </p>
             </div>
 
             <dl className="w-full shrink-0 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] sm:w-[215px]">
               <div className="flex items-center justify-between gap-2 py-0.5">
                 <dt className="text-[#475569]">{copy.issueDate}</dt>
-                <dd className="tabular-nums-mono font-bold text-[#0F172A]">{doc.issueDate || '—'}</dd>
+                <dd className="tabular-nums-mono font-bold text-[#0F172A]">{doc.issueDate || '-'}</dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-0.5">
                 <dt className="text-[#475569]">{copy.dueDate[doc.type]}</dt>
-                <dd className="tabular-nums-mono font-bold text-[#0F172A]">{doc.dueDate || '—'}</dd>
+                <dd className="tabular-nums-mono font-bold text-[#0F172A]">{doc.dueDate || '-'}</dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-0.5">
                 <dt className="text-[#475569]">{copy.currency}</dt>
@@ -92,7 +92,7 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                 {copy.seller}
               </div>
               <div className="mt-1.5 break-words text-[13px] font-bold text-[#0F172A]">
-                {doc.seller.name.trim() || '—'}
+                {doc.seller.name.trim() || '-'}
               </div>
               <div className="mt-1 space-y-0.5 text-[11px] text-[#1E293B]">
                 {doc.seller.taxId.trim() && (
@@ -145,7 +145,7 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                 {copy.buyer}
               </div>
               <div className="mt-1.5 break-words text-[13px] font-bold text-[#0F172A]">
-                {doc.buyer.name.trim() || '—'}
+                {doc.buyer.name.trim() || '-'}
               </div>
               <div className="mt-1 space-y-0.5 text-[11px] text-[#1E293B]">
                 {doc.buyer.taxId.trim() && (
@@ -208,19 +208,19 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                           {idx + 1}
                         </td>
                         <td className="max-w-[200px] px-2 py-2 text-[#0F172A] break-words">
-                          {item.description.trim() || '—'}
+                          {item.description.trim() || '-'}
                         </td>
                         <td className="tabular-nums-mono px-1.5 py-2 text-right whitespace-nowrap text-[#1E293B]">
                           {formatQtyMilli(item.qtyMilli, doc.docLocale)}
                         </td>
                         <td className="px-1.5 py-2 text-center whitespace-nowrap text-[#475569]">
-                          {item.unit.trim() || '—'}
+                          {item.unit.trim() || '-'}
                         </td>
                         <td className="tabular-nums-mono px-1.5 py-2 text-right whitespace-nowrap text-[#1E293B]">
                           {formatMinorAmount(item.unitPriceMinor, doc.docLocale)}
                         </td>
                         <td className="tabular-nums-mono px-1.5 py-2 text-right whitespace-nowrap text-[#64748B]">
-                          {item.discountBps > 0 ? formatBps(item.discountBps, doc.docLocale) : '—'}
+                          {item.discountBps > 0 ? formatBps(item.discountBps, doc.docLocale) : '-'}
                         </td>
                         <td className="tabular-nums-mono px-1.5 py-2 text-center whitespace-nowrap text-[#475569]">
                           {copy.vatRateShort[item.vatRate]}
@@ -275,7 +275,7 @@ export function A4Preview({ doc, totals, uiCopy }: A4PreviewProps) {
                           colSpan={hasDocDiscount ? 6 : 4}
                           className="px-2 py-2 text-center text-[#64748B]"
                         >
-                          —
+                          -
                         </td>
                       </tr>
                     ) : (

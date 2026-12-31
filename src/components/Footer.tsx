@@ -12,7 +12,7 @@ export function Footer({ uiLocale, copy }: FooterProps) {
       <div className="mx-auto flex max-w-[1480px] flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[#9BA8BC] sm:flex-row sm:px-6">
         <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 sm:justify-start">
           <span className="font-pixel text-sm font-semibold text-[#E6EDF3]">InvoicePixel</span>
-          <span className="text-[#475569]">•</span>
+          <span className="text-[#475569]">|</span>
           <span>{copy.footerLocalNote}</span>
         </div>
         <nav className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1" aria-label="Footer links">
