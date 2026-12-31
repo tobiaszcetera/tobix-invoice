@@ -143,7 +143,7 @@ function buildPartyViewModel(
 
   return {
     heading,
-    name: party.name.trim() || '—',
+    name: party.name.trim() || '-',
     taxIdLine: party.taxId.trim() ? `${copy.taxId}: ${party.taxId.trim()}` : null,
     addressLines,
     emailLine: party.email.trim() ? `${copy.email}: ${party.email.trim()}` : null,
@@ -170,11 +170,11 @@ export function buildPdfViewModel(doc: InvoiceDocument, totals: DocumentTotals):
     const calc = totals.lines[idx];
     return {
       index: String(idx + 1),
-      description: item.description.trim() || '—',
+      description: item.description.trim() || '-',
       qty: formatQtyMilli(item.qtyMilli, doc.docLocale, pdfSafe),
-      unit: item.unit.trim() || '—',
+      unit: item.unit.trim() || '-',
       unitPrice: formatMinorAmount(item.unitPriceMinor, doc.docLocale, pdfSafe),
-      discount: item.discountBps > 0 ? formatBps(item.discountBps, doc.docLocale) : '—',
+      discount: item.discountBps > 0 ? formatBps(item.discountBps, doc.docLocale) : '-',
       vatRate: copy.vatRateShort[item.vatRate],
       lineNet: formatMinorAmount(calc ? calc.lineNetMinor : 0, doc.docLocale, pdfSafe),
     };
@@ -202,10 +202,10 @@ export function buildPdfViewModel(doc: InvoiceDocument, totals: DocumentTotals):
     filename: buildPdfFilename(doc),
     title: copy.typeTitle[doc.type],
     badge: copy.typeBadge[doc.type],
-    number: doc.number.trim() || '—',
+    number: doc.number.trim() || '-',
     metaRows: [
-      { label: copy.issueDate, value: doc.issueDate || '—' },
-      { label: copy.dueDate[doc.type], value: doc.dueDate || '—' },
+      { label: copy.issueDate, value: doc.issueDate || '-' },
+      { label: copy.dueDate[doc.type], value: doc.dueDate || '-' },
       { label: copy.currency, value: doc.currency },
     ],
     seller: buildPartyViewModel(copy.seller, doc.seller, copy, doc.showBankDetails),
@@ -353,8 +353,7 @@ function fitTextToWidth(
     return { text: clean, size };
   }
 
-  const rawEllipsis = sanitize('…');
-  const ellipsis = rawEllipsis === '?' ? '...' : rawEllipsis;
+  const ellipsis = '...';
   const chars = [...clean];
   let truncated = '';
   for (const ch of chars) {

@@ -106,7 +106,7 @@ export function Header({
           <div className="flex min-w-0 items-center gap-2 text-xs text-[#9BA8BC]">
             <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" />
             <span className="truncate font-semibold text-[#E6EDF3]">{copy.localBannerTitle}</span>
-            <span className="hidden text-[#9BA8BC] 2xl:inline">— {copy.localBannerBody}</span>
+            <span className="hidden text-[#9BA8BC] 2xl:inline">- {copy.localBannerBody}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">

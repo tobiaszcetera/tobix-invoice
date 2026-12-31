@@ -57,7 +57,7 @@ const DOC_COPY_PL: DocCopy = {
   typeTitle: {
     estimate: 'Wycena',
     quote: 'Kosztorys',
-    proforma: 'Faktura Proforma',
+    proforma: 'Faktura proforma',
   },
   typeFilenameSlug: {
     estimate: 'wycena',
@@ -82,7 +82,7 @@ const DOC_COPY_PL: DocCopy = {
   email: 'E-mail',
   phone: 'Tel.',
   bankDetails: 'Dane bankowe',
-  iban: 'IBAN / Nr rachunku',
+  iban: 'IBAN / nr rachunku',
   swift: 'SWIFT / BIC',
   colNo: 'Lp.',
   colDescription: 'Nazwa usługi / towaru',
@@ -128,7 +128,7 @@ const DOC_COPY_PL: DocCopy = {
     np: 'np. (odwrotne obciążenie / poza terytorium)',
   },
   defaultPaymentMethod: 'Przelew bankowy (14 dni)',
-  generatedLocally: 'Wygenerowano lokalnie — InvoicePixel Engine (invoice.tobix.app)',
+  generatedLocally: 'Wygenerowano lokalnie | InvoicePixel Engine (invoice.tobix.app)',
 };
 
 const DOC_COPY_EN: DocCopy = {
@@ -206,7 +206,7 @@ const DOC_COPY_EN: DocCopy = {
     np: 'reverse charge (np.)',
   },
   defaultPaymentMethod: 'Bank transfer (14 days)',
-  generatedLocally: 'Generated locally — InvoicePixel Engine (invoice.tobix.app)',
+  generatedLocally: 'Generated locally | InvoicePixel Engine (invoice.tobix.app)',
 };
 
 export function getDocCopy(locale: Locale): DocCopy {
@@ -305,23 +305,23 @@ export interface UiCopy {
 }
 
 const UI_COPY_PL: UiCopy = {
-  pageTitle: 'InvoicePixel Engine — Darmowy generator wycen, kosztorysów i proform PDF online | Tobix.app',
+  pageTitle: 'InvoicePixel Engine | Darmowy generator wycen, kosztorysów i proform PDF',
   brandSubtitle: 'Wyceny, kosztorysy i proformy PDF',
   clientSideBadge: '100% CLIENT-SIDE',
   uiLangLabel: 'UI',
   loadSample: 'Wczytaj przykład',
-  clearDocument: 'Nowy / Wyczyść',
+  clearDocument: 'Nowy / wyczyść',
   exportJson: 'Eksport JSON',
   importJson: 'Import JSON',
   downloadPdf: 'Pobierz PDF',
-  generatingPdf: 'Generuję PDF…',
-  localBannerTitle: '100% lokalne przetwarzanie • Zero backendu',
+  generatingPdf: 'Generuję PDF...',
+  localBannerTitle: '100% lokalne przetwarzanie | Zero backendu',
   localBannerBody:
     'Dane kontrahentów, kwoty i pliki PDF powstają wyłącznie w Twojej przeglądarce (2 klucze localStorage).',
   tabEditor: 'Edytor',
   tabPreview: 'Podgląd A4',
   previewHeader: 'Podgląd kartki A4 na żywo',
-  previewHint: 'Wektorowy PDF 1:1 • Polskie znaki (TTF)',
+  previewHint: 'Wektorowy PDF 1:1 | Polskie znaki (TTF)',
   sectionDoc: '1. Parametry dokumentu',
   docTypeLabel: 'Typ dokumentu',
   docTypeOptions: {
@@ -342,19 +342,19 @@ const UI_COPY_PL: UiCopy = {
   globalDiscountLabel: 'Rabat globalny (%)',
   sectionSeller: '2. Sprzedawca',
   sectionBuyer: '3. Nabywca',
-  templatePlaceholder: '— Wybierz szablon —',
+  templatePlaceholder: 'Wybierz szablon',
   saveTemplate: 'Zapisz nowy',
   overwriteTemplate: 'Nadpisz',
   deleteTemplate: 'Usuń',
   templateNamePlaceholder: 'Nazwa szablonu (opcjonalnie)',
   showBankDetails: 'Pokaż rachunek bankowy na dokumencie',
-  fieldName: 'Nazwa firmy / Imię i nazwisko',
+  fieldName: 'Nazwa firmy / imię i nazwisko',
   fieldTaxId: 'NIP / VAT ID',
   fieldAddress: 'Adres',
   fieldEmail: 'E-mail',
   fieldPhone: 'Telefon',
   fieldBankName: 'Nazwa banku',
-  fieldIban: 'IBAN / Numer rachunku',
+  fieldIban: 'IBAN / numer rachunku',
   fieldSwift: 'SWIFT / BIC',
   sectionItems: '4. Pozycje dokumentu',
   addItem: '+ Dodaj pozycję',
@@ -382,7 +382,7 @@ const UI_COPY_PL: UiCopy = {
   footerHome: 'Tobix.app',
   footerPrivacy: 'Prywatność',
   footerCookies: 'Cookies',
-  footerLocalNote: 'Zero backendu • Zero trackerów • Wyłącznie 2 klucze localStorage',
+  footerLocalNote: 'Zero backendu | Zero trackerów | Wyłącznie 2 klucze localStorage',
   toastSampleLoaded: 'Wczytano przykładowy dokument B2B.',
   toastCleared: 'Utworzono czysty szkic dokumentu.',
   toastTemplateSaved: 'Zapisano nowy szablon lokalnie.',
@@ -395,7 +395,7 @@ const UI_COPY_PL: UiCopy = {
   toastBackupExported: 'Wyeksportowano lokalny backup JSON.',
   toastBackupImported: 'Zaimportowano backup JSON.',
   toastBackupError: 'Nieprawidłowy lub uszkodzony plik backupu JSON.',
-  toastStorageWarning: 'Tryb prywatny lub brak dostępu do localStorage — zmiany działają w pamięci sesji.',
+  toastStorageWarning: 'Tryb prywatny lub brak dostępu do localStorage. Zmiany działają w pamięci sesji.',
   vatRateOption: {
     '23': '23%',
     '8': '8%',
@@ -412,7 +412,7 @@ const UI_COPY_PL: UiCopy = {
 };
 
 const UI_COPY_EN: UiCopy = {
-  pageTitle: 'InvoicePixel Engine — Free Client-Side Estimate, Quote & Proforma PDF Generator | Tobix.app',
+  pageTitle: 'InvoicePixel Engine | Free Quote, Estimate & Proforma PDF Generator',
   brandSubtitle: 'Client-side PDF estimates, quotes & proformas',
   clientSideBadge: '100% CLIENT-SIDE',
   uiLangLabel: 'UI',
@@ -421,14 +421,14 @@ const UI_COPY_EN: UiCopy = {
   exportJson: 'Export JSON',
   importJson: 'Import JSON',
   downloadPdf: 'Download PDF',
-  generatingPdf: 'Generating PDF…',
-  localBannerTitle: '100% local processing • Zero backend',
+  generatingPdf: 'Generating PDF...',
+  localBannerTitle: '100% local processing | Zero backend',
   localBannerBody:
     'Client details, amounts, and PDF files are processed solely in your browser (2 localStorage keys).',
   tabEditor: 'Editor',
   tabPreview: 'A4 Preview',
   previewHeader: 'Live A4 Preview',
-  previewHint: 'Vector PDF 1:1 • Embedded TTF glyphs',
+  previewHint: 'Vector PDF 1:1 | Embedded TTF glyphs',
   sectionDoc: '1. Document Details',
   docTypeLabel: 'Document Type',
   docTypeOptions: {
@@ -449,7 +449,7 @@ const UI_COPY_EN: UiCopy = {
   globalDiscountLabel: 'Global Discount (%)',
   sectionSeller: '2. Seller',
   sectionBuyer: '3. Buyer',
-  templatePlaceholder: '— Select template —',
+  templatePlaceholder: 'Select template',
   saveTemplate: 'Save New',
   overwriteTemplate: 'Overwrite',
   deleteTemplate: 'Delete',
@@ -489,7 +489,7 @@ const UI_COPY_EN: UiCopy = {
   footerHome: 'Tobix.app',
   footerPrivacy: 'Privacy',
   footerCookies: 'Cookies',
-  footerLocalNote: 'Zero backend • Zero trackers • Strictly 2 localStorage keys',
+  footerLocalNote: 'Zero backend | Zero trackers | Strictly 2 localStorage keys',
   toastSampleLoaded: 'Loaded sample B2B document.',
   toastCleared: 'Started a clean document draft.',
   toastTemplateSaved: 'Saved new local template.',
@@ -502,7 +502,7 @@ const UI_COPY_EN: UiCopy = {
   toastBackupExported: 'Exported local JSON backup.',
   toastBackupImported: 'Imported JSON backup.',
   toastBackupError: 'Invalid or corrupted JSON backup file.',
-  toastStorageWarning: 'Private browsing or unavailable localStorage — keeping changes in memory for this session.',
+  toastStorageWarning: 'Private browsing or unavailable localStorage. Keeping changes in memory for this session.',
   vatRateOption: {
     '23': '23%',
     '8': '8%',
